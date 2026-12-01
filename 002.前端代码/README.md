@@ -12,7 +12,7 @@ npm run dev
 
 访问 http://localhost:3001 。测试账号：`admin`，密码：`admin`。
 
-当前目录已安装依赖时可直接执行 `npm run dev`。也可执行 `bash start.sh` 在后台启动，执行 `bash stop.sh` 停止由该脚本记录的服务。
+当前目录已安装依赖时可直接执行 `npm run dev`。macOS 推荐执行 `bash start.sh`，由 launchd 托管服务，启动终端退出后仍可访问，异常退出时自动重启；执行 `bash stop.sh` 停止并取消托管。固定访问 3001 端口，端口被其他服务占用时会明确报错。首次运行需要系统提供 Python 3。
 
 ## 构建与预览
 

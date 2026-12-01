@@ -188,3 +188,120 @@
 .history-trend-legend{display:flex;justify-content:flex-end;gap:14px;padding:2px 8px 6px;font-size:11px;color:#aacddd;flex-shrink:0}
 .history-trend-legend span{display:flex;align-items:center;gap:5px}.history-trend-legend i{width:7px;height:7px;border-radius:50%}
 .history-trend-plot{flex:1;min-height:100px;min-width:0}.history-trend-tooltip{padding:10px 12px;line-height:1.9;white-space:nowrap}
+
+/* Completed inspections: total at left, four categories at right. */
+.history-inspection-cards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:8px;flex:1;min-height:0}
+.history-inspection-total,.history-inspection-types>div{display:flex;flex-direction:column;justify-content:center;min-width:0;border:1px solid #3d8aaa66;border-radius:6px;padding:10px;background:linear-gradient(135deg,#18425c,#102e49)}
+.history-inspection-total{position:relative;border-color:#29cce180;background:radial-gradient(ellipse at 0 100%,#15b7cf26,transparent 80%),linear-gradient(135deg,#17475e,#103047);box-shadow:inset 0 1px #79ebff20}
+.history-inspection-total>span,.history-inspection-types>div>span{font-size:clamp(10px,.8vw,14px);color:#bbdbe9;line-height:1.5}
+.history-inspection-cards strong{display:flex;align-items:baseline;gap:5px;font-size:clamp(22px,2vw,36px);font-weight:600;font-variant-numeric:tabular-nums;color:#66e5f6;line-height:1.2;margin-top:6px}
+.history-inspection-total strong{font-size:clamp(32px,2.8vw,52px);color:#8af2ff;text-shadow:0 0 20px #28cde333}
+.history-inspection-cards small{font-size:11px;font-weight:400;color:#91b7cb}
+.history-inspection-total p{font-size:9px;color:#7daabd;line-height:1.6;margin:10px 0 0}
+.history-inspection-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:8px;min-height:0}
+@media(max-height:700px){.history-inspection-cards,.history-inspection-types{gap:5px}.history-inspection-total,.history-inspection-types>div{padding:6px}.history-inspection-cards strong{margin-top:3px}.history-inspection-total p{margin-top:5px;font-size:8px}}
+
+/* Instrument-style inspection metrics. */
+.history-inspection-cards{gap:10px;grid-template-columns:minmax(0,1.05fr) minmax(0,1.8fr);padding:2px 0}
+.history-inspection-total{align-items:center;text-align:center;overflow:hidden;padding:12px 8px;background:radial-gradient(ellipse at 50% 35%,#12728755,transparent 72%),linear-gradient(155deg,#123c55,#091f36);border:1px solid #39d4e780;box-shadow:inset 0 0 28px #20cce10a,0 0 16px #00d8ff0a}
+.history-inspection-total:after{content:'';position:absolute;inset:5px;border:1px solid #60dcf212;pointer-events:none;clip-path:polygon(0 0,18% 0,18% 1%,1% 1%,1% 18%,0 18%,0 0,100% 100%,82% 100%,82% 99%,99% 99%,99% 82%,100% 82%,100% 100%)}
+.inspection-orbit{position:relative;display:grid;place-items:center;flex-shrink:0;width:clamp(32px,3.3vw,56px);height:clamp(32px,3.3vw,56px);margin-bottom:10px;border-radius:50%;background:radial-gradient(circle,#28dcec26,#14bad308 70%);color:#80efff;font-size:clamp(20px,1.8vw,30px);box-shadow:0 0 24px #18cce21a}
+.inspection-orbit:before,.inspection-orbit:after{content:'';position:absolute;inset:-3px;border:1px solid #3fe5f54d;border-right-color:transparent;border-left-color:transparent;border-radius:50%;animation:inspection-orbit 12s linear infinite}
+.inspection-orbit:after{inset:4px;border-style:dashed;border-color:#51dcf33d;animation-direction:reverse;animation-duration:24s}
+.history-inspection-total strong{justify-content:center;font-family:Arial,sans-serif;font-weight:600;letter-spacing:1px;margin-top:8px}
+.history-inspection-total p{letter-spacing:.3px;margin-top:8px;font-size:clamp(8px,.6vw,10px)}
+.history-inspection-types{gap:10px}
+.history-inspection-types>.inspection-category{--metric-accent:#50dfff;position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;align-items:center;gap:5px 5px;padding:10px 12px;border-color:color-mix(in srgb,var(--metric-accent) 28%,transparent);background:linear-gradient(125deg,#173d57cc,#0b243e);transition:transform .25s,border-color .25s,box-shadow .25s}
+.history-inspection-types>.inspection-category-1{--metric-accent:#70aaff}.history-inspection-types>.inspection-category-2{--metric-accent:#4ce3ce}.history-inspection-types>.inspection-category-3{--metric-accent:#a5acff}
+.inspection-category:before{content:'';position:absolute;left:0;top:22%;bottom:22%;width:2px;background:var(--metric-accent);box-shadow:0 0 9px var(--metric-accent)}
+.inspection-category:after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,#a5edff08 45%,transparent 65%);transform:translateX(-120%);animation:inspection-sweep 9s ease-in-out infinite;pointer-events:none}
+.inspection-category:nth-child(2):after{animation-delay:1s}.inspection-category:nth-child(3):after{animation-delay:2s}.inspection-category:nth-child(4):after{animation-delay:3s}
+.history-inspection-types>.inspection-category>span:not(.inspection-category-icon){grid-column:1;grid-row:1;color:#c1ddec;font-size:clamp(10px,.8vw,14px);white-space:nowrap}
+.history-inspection-types>.inspection-category>.inspection-category-icon{grid-column:2;grid-row:1/3;display:grid;place-items:center;width:clamp(25px,2.3vw,38px);height:clamp(25px,2.3vw,38px);border:1px solid color-mix(in srgb,var(--metric-accent) 25%,transparent);border-radius:10px;color:var(--metric-accent);background:color-mix(in srgb,var(--metric-accent) 8%,transparent);font-size:clamp(16px,1.3vw,23px);transform:rotate(-5deg)}
+.history-inspection-types>.inspection-category strong{grid-column:1;grid-row:2;color:var(--metric-accent);margin:0;font-family:Arial,sans-serif;font-size:clamp(22px,2vw,36px);letter-spacing:.5px}
+.inspection-category:hover{transform:translateY(-2px);border-color:var(--metric-accent);box-shadow:inset 0 0 22px #42dbff08,0 5px 15px #0003}
+@keyframes inspection-orbit{to{transform:rotate(360deg)}}
+@keyframes inspection-sweep{0%,55%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+@media(max-height:820px){.inspection-orbit{width:28px;height:28px;font-size:18px;margin-bottom:6px}.history-inspection-types>.inspection-category{padding:7px 9px;gap:3px}.history-inspection-cards,.history-inspection-types{gap:7px}.history-inspection-total strong{margin-top:4px}.history-inspection-total p{margin-top:5px}}
+@media(prefers-reduced-motion:reduce){.inspection-orbit:before,.inspection-orbit:after,.inspection-category:after{animation:none}.inspection-category{transition:none}}
+/* Airy holographic icon motion, isolated from metric text. */
+.history-inspection-types>.inspection-category>.inspection-category-icon{position:relative;isolation:isolate;width:clamp(30px,2.8vw,46px);height:clamp(30px,2.8vw,46px);border:0;border-radius:50%;transform:none;background:radial-gradient(circle,color-mix(in srgb,var(--metric-accent) 13%,transparent),transparent 72%);overflow:visible}
+.inspection-category-icon:before,.inspection-category-icon:after{content:'';position:absolute;inset:0;border-radius:50%;pointer-events:none}
+.inspection-category-icon:before{border:1px solid color-mix(in srgb,var(--metric-accent) 23%,transparent);border-top-color:var(--metric-accent);border-bottom-color:transparent;transform:rotateX(35deg);animation:inspection-halo-turn 10s linear infinite}
+.inspection-category-icon:after{inset:4px;border:1px dotted color-mix(in srgb,var(--metric-accent) 25%,transparent);animation:inspection-halo-turn 16s linear infinite reverse}
+.inspection-category-icon>.anticon{position:relative;z-index:1;filter:drop-shadow(0 0 5px color-mix(in srgb,var(--metric-accent) 35%,transparent));animation:inspection-icon-float 5s ease-in-out infinite}
+.inspection-category-0 .inspection-category-icon>.anticon{animation-name:inspection-flight}
+.inspection-category-1 .inspection-category-icon>.anticon{animation-delay:-1.2s}
+.inspection-category-2 .inspection-category-icon>.anticon{animation-name:inspection-target;animation-duration:6s}
+.inspection-category-3 .inspection-category-icon>.anticon{animation-delay:-2.5s}
+.inspection-category-1 .inspection-category-icon:before{animation-delay:-2s}.inspection-category-2 .inspection-category-icon:before{animation-delay:-5s}.inspection-category-3 .inspection-category-icon:before{animation-delay:-7s}
+.inspection-orbit>.anticon{animation:inspection-shield-breathe 5s ease-in-out infinite;filter:drop-shadow(0 0 6px #52e5ff55)}
+.inspection-orbit{background:radial-gradient(circle,#4be2ed15,transparent 72%);box-shadow:none}
+.inspection-orbit:before{border-width:1px;border-top-color:#8befff;border-bottom-color:#8befff80}
+.inspection-category:hover .inspection-category-icon{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--metric-accent) 25%,transparent))}
+@keyframes inspection-halo-turn{from{transform:rotate(0deg) scaleY(.85)}to{transform:rotate(360deg) scaleY(.85)}}
+@keyframes inspection-icon-float{0%,100%{transform:translateY(1px)}50%{transform:translateY(-2px)}}
+@keyframes inspection-flight{0%,100%{transform:translate(-1px,1px) rotate(-8deg)}50%{transform:translate(1px,-3px) rotate(5deg)}}
+@keyframes inspection-target{0%,100%{transform:scale(.94);opacity:.8}50%{transform:scale(1.06);opacity:1}}
+@keyframes inspection-shield-breathe{0%,100%{transform:translateY(1px);opacity:.8}50%{transform:translateY(-2px);opacity:1}}
+@media(prefers-reduced-motion:reduce){.inspection-category-icon:before,.inspection-category-icon:after,.inspection-category-icon>.anticon,.inspection-orbit>.anticon{animation:none}}
+/* Fresh glass surfaces and more expressive, staggered telemetry motion. */
+.history-inspection-total{background:radial-gradient(ellipse at 50% 15%,#40dce528,transparent 65%),linear-gradient(150deg,#174b61,#0c293f);border-color:#63e5ee80;box-shadow:inset 0 1px #b6faff24,inset 0 0 32px #36cbd80a}
+.history-inspection-types>.inspection-category{background:radial-gradient(ellipse at 100% 0,color-mix(in srgb,var(--metric-accent) 14%,transparent),transparent 75%),linear-gradient(130deg,#1b4358,#102d44);border-color:color-mix(in srgb,var(--metric-accent) 35%,transparent);box-shadow:inset 0 1px #d0faff15;border-radius:8px}
+.history-inspection-types>.inspection-category-1{--metric-accent:#8ebfff}.history-inspection-types>.inspection-category-2{--metric-accent:#76efda}.history-inspection-types>.inspection-category-3{--metric-accent:#b8bbff}
+.history-inspection-types>.inspection-category>span:not(.inspection-category-icon){color:#d1e8f0}
+.inspection-category:after{background:linear-gradient(110deg,transparent 25%,#bbfaff12 47%,#dcffff20 50%,transparent 72%);animation:inspection-sweep 5.5s ease-in-out infinite}
+.inspection-category-icon:before{border-color:color-mix(in srgb,var(--metric-accent) 28%,transparent);border-top-color:var(--metric-accent);border-right-color:transparent;box-shadow:2px -2px 7px color-mix(in srgb,var(--metric-accent) 16%,transparent);animation-duration:4s;background:radial-gradient(circle at 83% 16%,#edffff 0 1.5px,transparent 2.5px)}
+.inspection-category-icon:after{inset:2px;border-style:solid;border-color:color-mix(in srgb,var(--metric-accent) 30%,transparent);animation:inspection-ripple 3.6s ease-out infinite}
+.inspection-category-1 .inspection-category-icon:after{animation-delay:-.9s}.inspection-category-2 .inspection-category-icon:after{animation-delay:-1.8s}.inspection-category-3 .inspection-category-icon:after{animation-delay:-2.7s}
+.inspection-category-icon>.anticon{animation-duration:3.6s}
+.inspection-orbit{width:clamp(34px,3.5vw,58px);height:clamp(34px,3.5vw,58px);background:radial-gradient(circle,#71f4ef28,transparent 70%)}
+.inspection-orbit:before{inset:-5px;animation-duration:5s;background:radial-gradient(circle at 85% 15%,#dbffff 0 1.5px,transparent 2.5px);box-shadow:0 -3px 12px #71f3ef12}
+.inspection-orbit:after{inset:0;border-style:solid;border-color:#80f4ee55;animation:inspection-ripple 3.6s ease-out infinite}
+.history-inspection-total strong{color:#adfcfa;text-shadow:0 0 24px #63eadd38}
+.inspection-category:hover{box-shadow:inset 0 1px #d0faff30,0 4px 20px #071c3666;transform:translateY(-3px)}
+@keyframes inspection-ripple{0%{transform:scale(.85);opacity:0}20%{opacity:.65}100%{transform:scale(1.35);opacity:0}}
+@keyframes inspection-flight{0%,100%{transform:translate(-1px,2px) rotate(-8deg)}50%{transform:translate(2px,-4px) rotate(6deg)}}
+@keyframes inspection-icon-float{0%,100%{transform:translateY(2px)}50%{transform:translateY(-3px)}}
+@media(max-height:820px){.inspection-orbit{width:30px;height:30px}}
+@media(prefers-reduced-motion:reduce){.inspection-category:after,.inspection-category-icon:before,.inspection-category-icon:after,.inspection-category-icon>.anticon,.inspection-orbit:before,.inspection-orbit:after{animation:none}.inspection-category:hover{transform:none}}
+/* Match the dashboard's navy surfaces and cyan data hierarchy. */
+.history-inspection-panel .history-inspection-total{background:radial-gradient(ellipse at 50% 22%,#16b9d310,transparent 70%),linear-gradient(135deg,#143b53,#102c45);border-color:#3286a566;border-radius:5px;box-shadow:inset 0 1px #64d6f010}
+.history-inspection-panel .history-inspection-types>.inspection-category{--metric-accent:#64dff2;background:linear-gradient(135deg,#163b53,#102e49);border-color:#3d8aaa66;border-radius:5px;box-shadow:inset 0 1px #4bcaff10}
+.history-inspection-panel .history-inspection-total>span,.history-inspection-panel .history-inspection-types>.inspection-category>span:not(.inspection-category-icon){color:#bbd7e8}
+.history-inspection-panel .history-inspection-cards strong{color:#64e2f5;text-shadow:none}
+.history-inspection-panel .history-inspection-cards small{color:#99bdd4}
+.history-inspection-panel .history-inspection-total p{color:#80a9c1}
+.history-inspection-panel .inspection-category:before{background:#35c8e6;box-shadow:0 0 6px #35c8e630;width:2px;top:28%;bottom:28%}
+.history-inspection-panel .inspection-category:after{background:linear-gradient(110deg,transparent 30%,#8ce5fa08 48%,#b4efff0d 50%,transparent 70%)}
+.history-inspection-panel .inspection-orbit{color:#68dced;background:radial-gradient(circle,#3cd3ed12,transparent 72%)}
+.history-inspection-panel .inspection-orbit>.anticon{filter:drop-shadow(0 0 4px #52cfff30)}
+.history-inspection-panel .inspection-orbit:before{border-top-color:#67d5eb;border-bottom-color:#67d5eb66;box-shadow:none;background:radial-gradient(circle at 85% 15%,#a8efff 0 1px,transparent 2px)}
+.history-inspection-panel .inspection-orbit:after{border-color:#55c9e533}
+.history-inspection-panel .inspection-category:hover{border-color:#48b6d288;box-shadow:inset 0 1px #77ddf020,0 4px 12px #061a3026}
+/* Calm status indicators: stationary icons with subtle light breathing. */
+.history-inspection-panel .inspection-orbit:before,
+.history-inspection-panel .inspection-orbit:after,
+.history-inspection-panel .inspection-category-icon:before,
+.history-inspection-panel .inspection-category-icon:after{animation:none;transform:none;background:none;box-shadow:none}
+.history-inspection-panel .inspection-orbit:before,
+.history-inspection-panel .inspection-category-icon:before{border:1px solid #58cbe526;opacity:1}
+.history-inspection-panel .inspection-orbit:after,
+.history-inspection-panel .inspection-category-icon:after{display:none}
+.history-inspection-panel .inspection-orbit>.anticon,
+.history-inspection-panel .inspection-category-icon>.anticon{transform:none;animation:inspection-calm-light 8s ease-in-out infinite;filter:none}
+.history-inspection-panel .inspection-category-1 .inspection-category-icon>.anticon{animation-delay:-2s}
+.history-inspection-panel .inspection-category-2 .inspection-category-icon>.anticon{animation-delay:-4s}
+.history-inspection-panel .inspection-category-3 .inspection-category-icon>.anticon{animation-delay:-6s}
+.history-inspection-panel .inspection-category:after{display:none;animation:none}
+.history-inspection-panel .inspection-category:hover{transform:none}
+@keyframes inspection-calm-light{0%,100%{opacity:.78}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.history-inspection-panel .inspection-orbit>.anticon,.history-inspection-panel .inspection-category-icon>.anticon{animation:none;opacity:1}}
+/* More legible breathing, without spatial movement or flashing. */
+.history-inspection-panel .inspection-orbit>.anticon,
+.history-inspection-panel .inspection-category-icon>.anticon{animation-name:inspection-soft-glow;animation-duration:6s}
+@keyframes inspection-soft-glow{
+ 0%,100%{opacity:.62;filter:drop-shadow(0 0 1px #54d6ed10)}
+ 50%{opacity:1;filter:drop-shadow(0 0 5px #54d6ed66)}
+}
+@media(prefers-reduced-motion:reduce){.history-inspection-panel .inspection-orbit>.anticon,.history-inspection-panel .inspection-category-icon>.anticon{animation:none;opacity:1;filter:none}}

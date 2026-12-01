@@ -67,3 +67,18 @@ export function summary({mode,highOnly,riskFilter,structure,trend,period,project
  `风险排名前10的机构，最新检查风险值处于${Math.min(...riskRange).toFixed(2)}—${Math.max(...riskRange).toFixed(2)}分区间。`
  ];
 }
+
+// Allocate demo categories from the shared dashboard total to prevent drift.
+const inspectionShares = [
+ {name:'飞行检查',share:.28},
+ {name:'机构自查',share:.16},
+ {name:'专项检查',share:.30},
+];
+const completedInspectionMock = inspectionShares.map(item=>({
+ name:item.name,count:Math.round(totals.checks*item.share),
+}));
+completedInspectionMock.push({name:'日常检查',count:totals.checks-completedInspectionMock.reduce((sum,item)=>sum+item.count,0)});
+export const completedInspections = {
+ types: completedInspectionMock,
+ total: totals.checks,
+};

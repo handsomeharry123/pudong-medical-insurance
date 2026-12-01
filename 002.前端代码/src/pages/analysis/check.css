@@ -255,3 +255,25 @@
 .check-profile .topic-projects .v11-legend button{display:flex;flex-direction:column;align-items:flex-start;flex-shrink:0;padding:6px 8px;text-align:left;gap:2px;white-space:normal;overflow-wrap:anywhere}
 .check-profile .topic-projects .v11-legend button.selected{border-color:#91baff;background:#eaf3ff}
 @media(max-width:900px){.check-profile .topic-projects .v11-projects-equal{grid-template-columns:1fr}.check-profile .topic-projects .v11-projects-equal>section:first-child{min-height:280px}}
+
+.insurance-analysis-toolbar{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;margin-bottom:16px}.insurance-analysis-toolbar>div{display:flex;align-items:center;gap:12px}.insurance-analysis-toolbar>div>span{font-size:13px;color:#617695;white-space:nowrap}
+
+/* Keep comparison labels on one line and the Top3 visible in a compact table. */
+.check-profile .history-comparison{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+.check-profile .history-comparison .ant-table-cell{padding:8px 7px!important;overflow-wrap:normal;white-space:nowrap}
+.check-profile .history-comparison .ant-table-cell:first-child{width:116px;min-width:116px}
+.check-profile .history-change{gap:4px;padding:2px 6px;font-size:12px;line-height:20px;border-radius:4px}
+.check-profile .history-change .anticon{font-size:12px;line-height:1;width:12px;height:12px;flex:0 0 12px}
+.check-profile .history-change .anticon svg{width:12px;height:12px}
+.check-profile .history-top-projects{gap:4px}
+.check-profile .history-project-rank{flex-basis:16px;height:16px;font-size:10px;border-radius:4px}
+.check-profile .history-project-name{max-width:160px}
+@media(max-width:1100px){.check-profile .history-comparison{grid-template-columns:minmax(0,1fr)}}
+
+/* Keep the insurance chart aligned with the full height of its companion matrix. */
+.check-profile .topic-insurance{display:flex;flex-direction:column}
+.topic-insurance .insurance-analysis-toolbar{flex-shrink:0;margin-bottom:8px}
+.check-profile .topic-insurance .v11-insurance-equal{flex:1;min-height:326px;margin-top:0}
+.topic-insurance .insurance-behavior-chart{position:relative;flex:1;min-height:260px;min-width:0}
+.check-profile .topic-insurance .insurance-behavior-chart>.recharts-responsive-container{position:absolute;inset:0;height:100%!important;width:100%!important}
+@media(max-width:1100px){.check-profile .topic-insurance .v11-insurance-equal{flex:none}.topic-insurance .insurance-behavior-chart{flex:none;height:280px}}

@@ -1,9 +1,10 @@
 import './chart-tooltip.css';
+import { createPortal } from 'react-dom';
 import ProfilePageHeader from './ProfilePageHeader';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
-import { AutoComplete, Button, DatePicker, Empty, Table, Tabs, Typography, Segmented, Select, Tooltip } from 'antd';
+import { AutoComplete, Drawer, Button, DatePicker, Empty, Table, Tabs, Typography, Segmented, Select, Tooltip } from 'antd';
 import { QuestionCircleOutlined, SearchOutlined } from '@ant-design/icons';
 import { ComposedChart, Bar, CartesianGrid, Cell, LabelList, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts';
 import { hasProfileResult, profileStages, formatMoney, getProfileChecks, PROFILE_PATH, profileInstitutions, profileVisits } from './profileData';
@@ -17,6 +18,8 @@ function Section({title,extra,children,id}:{title?:string;extra?:ReactNode;child
 function RiskTag({risk}:{risk:string}){return <span className={`profile-risk-tag risk-${risk}`}><i/>{risk}</span>}
 function CheckTick({x,y,payload}:any){const [date,type]=String(payload.value).split('|');return <g transform={`translate(${x},${y})`}><text textAnchor="middle" fill="#8a9ab1" fontSize={10}><tspan x={0} dy={14}>{date}</tspan><tspan x={0} dy={16}>{type}</tspan></text></g>}
 export default function InstitutionDetail(){
+ const [selectedBehavior,setSelectedBehavior]=useState<string|null>(null);
+ const [feeTooltipPosition,setFeeTooltipPosition]=useState({x:0,y:0});
  const {code=''}=useParams();
  const {hash}=useLocation();
  const institution=profileInstitutions.find(r=>r.code===code);
@@ -26,7 +29,7 @@ export default function InstitutionDetail(){
  const [recordPage,setRecordPage]=useState(1),[recordSize,setRecordSize]=useState(10);
  const [mainTab,setMainTab]=useState('analysis'),[analysisTab,setAnalysisTab]=useState('fees'),[loading,setLoading]=useState(false);
  const [draft,setDraft]=useState(emptyFilter),[filter,setFilter]=useState(emptyFilter),[error,setError]=useState('');
- const [feeMode,setFeeMode]=useState('次均'),[matrixMode,setMatrixMode]=useState('次均'),[trendType,setTrendType]=useState('');
+ const [feeMode,setFeeMode]=useState('次均'),[matrixMode,setMatrixMode]=useState('总体占比'),[trendType,setTrendType]=useState('');
  const layoutRef=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   const layout=layoutRef.current;if(!layout)return;
@@ -49,7 +52,13 @@ export default function InstitutionDetail(){
  const latest=valid[0],total=valid.reduce((n,c)=>n+c.fee,0),average=valid.length?total/valid.length:0;
  const resultItems=valid.flatMap(c=>getCheckItems(code,c.batch));
  const resultTotal=resultItems.reduce((n,r)=>n+r.amount,0);
- const feeData=checkBehaviors.map((name,index)=>({name,color:checkColors[index],amount:resultItems.filter(r=>r.behavior===name).reduce((n,r)=>n+r.amount,0)/(feeMode==='次均'?valid.length||1:1)})).sort((a,b)=>b.amount-a.amount);
+ const feeData=checkBehaviors.map((name,index)=>{
+  const items=resultItems.filter(r=>r.behavior===name);
+  const grouped=new Map<string,{code:string;name:string;amount:number}>();
+  items.forEach(r=>{const previous=grouped.get(r.code);grouped.set(r.code,{code:r.code,name:r.name,amount:(previous?.amount||0)+r.amount});});
+  return {name,color:checkColors[index],amount:items.reduce((n,r)=>n+r.amount,0)/(feeMode==='次均'?valid.length||1:1),topProjects:[...grouped.values()].filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount||a.code.localeCompare(b.code)).slice(0,5)};
+ }).sort((a,b)=>b.amount-a.amount);
+ const selectedFee=feeData.find(r=>r.name===selectedBehavior);
  const feeTotal=feeMode==='总体'?resultTotal:resultTotal/(valid.length||1);
 
  const filtered=checks.filter(c=>c.batch.toLowerCase().includes(filter.batch.trim().toLowerCase())&&(!filter.type||c.type===filter.type)&&(!filter.start||c.start>=filter.start)&&(!filter.end||c.end<=filter.end)&&(!filter.risk||(hasProfileResult(c)&&c.risk===filter.risk))&&(!filter.stage.length||filter.stage.includes(c.stage)));
@@ -101,12 +110,31 @@ export default function InstitutionDetail(){
    <div className={`institution-analysis-grid active-${analysisTab}`} style={{display:mainTab==='analysis'?'grid':'none'}} >
     <div ref={feeRef} className="institution-scroll-target"><Section title="主要违规费用结构" extra={<div className="institution-controls"><span>按行为认定</span><Segmented aria-label="费用统计口径" options={['次均','总体']} value={feeMode} onChange={v=>setFeeMode(String(v))}/></div>}>
      <p className="institution-fee-total">{feeMode}违规费用 <strong data-testid="institution-fee-total">{formatMoney(feeTotal)}</strong> 元</p>
-     {!valid.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无有效检查费用数据"/>}<div className="institution-fee-layout"><div className="institution-donut"><ResponsiveContainer width="100%" height="100%" minHeight={180}><PieChart><Pie isAnimationActive={false} data={feeData} dataKey="amount" nameKey="name" innerRadius="59%" outerRadius="90%" stroke="#fff" strokeWidth={1}>{feeData.map(b=><Cell key={b.name} fill={b.color}/>)}</Pie><ChartTooltip wrapperStyle={{fontSize:12,lineHeight:1.7}} content={({active,payload})=>{const r=payload?.[0]?.payload;return active&&r?<div className="analysis-tooltip-card"><strong>{r.name}</strong><div>违规费用：{formatMoney(r.amount)} 元</div><div>费用占比：{(feeTotal?r.amount/feeTotal*100:0).toFixed(2)}%</div><div>统计口径：{feeMode}</div></div>:null;}}/></PieChart></ResponsiveContainer><div className="institution-donut-center"><strong style={{fontSize:18}}>{formatMoney(feeTotal)}</strong><span>违规费用合计（元）</span></div></div>
-     <ul className="institution-fee-legend">{feeData.map(b=>{const percent=feeTotal?b.amount/feeTotal*100:0;return <li key={b.name} title={`${b.name}：${formatMoney(b.amount)}元 · ${percent.toFixed(2)}% · ${feeMode}`}><span><i style={{background:b.color}}/>{b.name}</span><span>{formatMoney(b.amount)}元 · {percent.toFixed(2)}%</span></li>})}</ul></div>
+     {!valid.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无有效检查费用数据"/>}<div className="institution-fee-layout"><div className="institution-donut" onMouseMove={event=>{
+       const box=event.currentTarget.getBoundingClientRect();
+       const card=document.querySelector('.institution-behavior-tooltip');
+       const width=card?.getBoundingClientRect().width||314,height=card?.getBoundingClientRect().height||300;
+       const gap=18,px=event.clientX,py=event.clientY;
+       const panel=event.currentTarget.closest('.institution-right-panel')?.getBoundingClientRect();
+       const bounds={left:Math.max(12,panel?.left||12),right:Math.min(window.innerWidth-12,panel?.right||window.innerWidth-12),top:Math.max(12,panel?.top||12),bottom:Math.min(window.innerHeight-12,panel?.bottom||window.innerHeight-12)};
+       const candidates=[{x:px+gap,y:py+gap},{x:px-width-gap,y:py+gap},{x:px+gap,y:py-height-gap},{x:px-width-gap,y:py-height-gap}];
+       const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(value,Math.max(min,max)));
+       const ranked=candidates.map((candidate,index)=>{
+        const x=clamp(candidate.x,bounds.left,bounds.right-width),y=clamp(candidate.y,bounds.top,bounds.bottom-height);
+        const overlap=Math.max(0,Math.min(x+width,box.right)-Math.max(x,box.left))*Math.max(0,Math.min(y+height,box.bottom)-Math.max(y,box.top));
+        const coversCursor=px>=x-6&&px<=x+width+6&&py>=y-6&&py<=y+height+6;
+        return {x,y,score:overlap+(coversCursor?width*height*2:0)+index*100};
+       }).sort((a,b)=>a.score-b.score);
+       setFeeTooltipPosition({x:ranked[0].x,y:ranked[0].y});
+      }}><ResponsiveContainer width="100%" height="100%" minHeight={180}><PieChart><Pie onClick={(data:any)=>setSelectedBehavior(data.name)} style={{cursor:"pointer"}} isAnimationActive={false} data={feeData} dataKey="amount" nameKey="name" innerRadius="59%" outerRadius="90%" stroke="#fff" strokeWidth={1}>{feeData.map(b=><Cell key={b.name} fill={b.color}/>)}</Pie><ChartTooltip position={feeTooltipPosition} offset={16} allowEscapeViewBox={{x:true,y:true}} wrapperStyle={{fontSize:12,lineHeight:1.7,zIndex:20,pointerEvents:'none'}} content={({active,payload})=>{const r=payload?.[0]?.payload as typeof feeData[number]|undefined;return active&&r?createPortal(<div className="analysis-tooltip-card institution-behavior-tooltip" style={{position:'fixed',left:feeTooltipPosition.x,top:feeTooltipPosition.y,zIndex:1100,pointerEvents:'none'}} role="status"><header><i style={{background:r.color}}/><strong>{r.name}</strong><span>{feeMode}</span></header><div className="institution-tooltip-metrics"><div><span>违规费用（元）</span><b>{formatMoney(r.amount)}</b></div><div><span>费用占比</span><b>{(feeTotal?r.amount/feeTotal*100:0).toFixed(2)}%</b></div></div><section><h4>违规项目 Top5 <small>按违规金额降序</small></h4>{r.topProjects.length?<ol>{r.topProjects.map((item,index)=><li key={item.code}><span>{index+1}</span><div>{item.name}</div></li>)}</ol>:<p>暂无违规项目</p>}</section></div>,document.body):null;}}/></PieChart></ResponsiveContainer><div className="institution-donut-center"><strong style={{fontSize:18}}>{formatMoney(feeTotal)}</strong><span>违规费用合计（元）</span></div></div>
+     <ul className="institution-fee-legend">{feeData.map(b=>{const percent=feeTotal?b.amount/feeTotal*100:0;return <li key={b.name} role="button" tabIndex={0} onClick={()=>setSelectedBehavior(b.name)} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();setSelectedBehavior(b.name);}}} title={`${b.name}：${formatMoney(b.amount)}元 · ${percent.toFixed(2)}% · ${feeMode}`}><span><i style={{background:b.color}}/>{b.name}</span><span>{formatMoney(b.amount)}元 · {percent.toFixed(2)}%</span></li>})}</ul></div>
+     <Drawer title="违规行为分析" open={!!selectedFee} onClose={()=>setSelectedBehavior(null)} width="min(720px, 100vw)" className="behavior-detail-drawer fee-analysis-drawer" destroyOnClose>
+      {selectedFee&&<div className="fee-detail"><h2>{selectedFee.name}</h2><div className="fee-detail-stats"><div><span>{feeMode}违规费用（元）</span><strong>{formatMoney(selectedFee.amount)}</strong></div><div><span>占全部违规费用</span><strong>{(feeTotal?selectedFee.amount/feeTotal*100:0).toFixed(2)}%</strong></div></div><h3>违规项目 Top5</h3>{selectedFee.topProjects.length?<><Table size="small" pagination={false} rowKey="code" dataSource={selectedFee.topProjects} columns={[{title:'排名',width:52,render:(_,r,index)=>index+1},{title:'违规项目',dataIndex:'name',render:(name,row)=><div>{name}<div className="fee-project-code">{row.code}</div></div>},{title:`${feeMode}违规费用（元）`,align:'right',render:(_,r)=>formatMoney(r.amount/(feeMode==='次均'?valid.length||1:1))},{title:'行为内占比',align:'right',render:(_,r)=>`${(selectedFee.amount?r.amount/(feeMode==='次均'?valid.length||1:1)/selectedFee.amount*100:0).toFixed(2)}%`}]}/><h3 className="fee-chart-title">Top5 费用分布（元）</h3><ResponsiveContainer className="fee-detail-chart" width="100%" height={190}><ComposedChart layout="vertical" data={selectedFee.topProjects.map(r=>({...r,amount:r.amount/(feeMode==='次均'?valid.length||1:1)}))} margin={{left:10,right:24}}><CartesianGrid horizontal={false} stroke="#edf0f5"/><XAxis type="number" tick={{fontSize:11}}/><YAxis type="category" dataKey="name" width={150} tick={{fontSize:12}}/><ChartTooltip formatter={(v:number)=>[`${formatMoney(v)}元`,'违规费用']}/><Bar dataKey="amount" fill={selectedFee.color} barSize={22} radius={[0,4,4,0]}/></ComposedChart></ResponsiveContainer></>:<Empty description="暂无违规项目"/>}</div>}
+     </Drawer>
     </Section></div>
-    <Section title="行为认定×就医类型热力矩阵" extra={<div className="institution-controls"><span>单位：元</span><Segmented aria-label="矩阵统计口径" options={['次均','总体']} value={matrixMode} onChange={v=>setMatrixMode(String(v))}/></div>}>
-     <div className="institution-matrix-wrap"><table className="institution-matrix"><thead><tr><th>行为认定</th>{profileVisits.map(v=><th key={v}>{v}</th>)}</tr></thead><tbody>{[1,4,2,3,5,6,7,0].map(index=>{const row={name:checkBehaviors[index],cells:profileVisits.map(visit=>resultItems.filter(r=>r.behavior===checkBehaviors[index]&&r.visit===visit).reduce((n,r)=>n+r.amount,0))};return <tr key={row.name}><th>{row.name}</th>{row.cells.map((cell,i)=>{const value=cell/(matrixMode==='次均'?valid.length||1:1),ratio=resultTotal?cell/resultTotal:0;const background=!cell?'#f7f9fd':ratio>.5?'#d9531e':ratio>.04?'#f9c58d':ratio>.002?'#fce6cc':'#fff4e7';return <td key={i} style={{background,color:ratio>.5?'white':undefined}}><Tooltip title={`${row.name} / ${profileVisits[i]}：${formatMoney(value)}元 · ${(ratio*100).toFixed(2)}% · ${matrixMode}`}><span>{formatMoney(value)}</span></Tooltip></td>})}</tr>})}</tbody></table></div>
-     <p className="institution-note">颜色越深表示违规费用越高；矩阵仅保留费用数值，不展示归一化得分。</p>
+    <Section title="行为认定×就医类型热力矩阵" extra={<div className="institution-controls"><span>单位：{matrixMode==='总体占比'?'%':'元'}</span><Segmented aria-label="矩阵统计口径" options={['总体占比','总体金额']} value={matrixMode} onChange={v=>setMatrixMode(String(v))}/></div>}>
+     <div className="institution-matrix-wrap"><table className="institution-matrix"><thead><tr><th>行为认定</th>{profileVisits.map(v=><th key={v}>{v}</th>)}</tr></thead><tbody>{[1,4,2,3,5,6,7,0].map(index=>{const row={name:checkBehaviors[index],cells:profileVisits.map(visit=>resultItems.filter(r=>r.behavior===checkBehaviors[index]&&r.visit===visit).reduce((n,r)=>n+r.amount,0))};return <tr key={row.name}><th>{row.name}</th>{row.cells.map((cell,i)=>{const value=cell,ratio=resultTotal?cell/resultTotal:0;const background=!cell?'#f7f9fd':ratio>.5?'#d9531e':ratio>.04?'#f9c58d':ratio>.002?'#fce6cc':'#fff4e7';return <td key={i} style={{background,color:ratio>.5?'white':undefined}}><Tooltip title={`${row.name} / ${profileVisits[i]}：${formatMoney(value)}元 · ${(ratio*100).toFixed(2)}% · ${matrixMode}`}><span>{cell===0?'-':matrixMode==='总体占比'?(ratio*100).toFixed(2):formatMoney(value)}</span></Tooltip></td>})}</tr>})}</tbody></table></div>
+     <p className="institution-note">占比为当前组合违规费用占本机构全部有效检查违规费用的比例；颜色越深表示占比越高；“-”表示违规费用为0。</p>
     </Section>
     <Section title="风险值趋势" extra={<div className="institution-controls"><span>检查类型</span><Select aria-label="走势检查类型" value={trendType} onChange={setTrendType} options={[{value:'',label:'全部检查'},...types.map(value=>({value,label:value}))]}/></div>}>
      <div className="institution-line-chart">{!trend.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无符合条件的有效检查记录"/>}<ResponsiveContainer width="100%" height="100%" minHeight={180}><LineChart data={trend} margin={{left:0,right:24,top:30,bottom:20}}><CartesianGrid vertical={false} stroke="#e9eef7"/><XAxis dataKey="label" tick={<CheckTick/>} height={48} interval={0} tickLine={false} axisLine={{stroke:'#e3eaf5'}} padding={{left:18,right:18}}/><YAxis domain={[0,100]} ticks={[0,20,40,60,80,100]} tick={{fill:'#91a1b9',fontSize:11}} width={35} tickLine={false} axisLine={false}/><ChartTooltip wrapperStyle={{fontSize:12,lineHeight:1.7}} labelFormatter={v=>String(v).replace('|',' ')} content={({active,payload})=>{const c=payload?.[0]?.payload;return active&&c?<div className="analysis-tooltip-card">{c.batch}<br/>{c.date} · {c.type}<br/>{c.start} 至 {c.end}<br/>{c.score.toFixed(2)}分 · {c.risk}</div>:null;}}/><Line isAnimationActive={false} type="linear" dataKey="score" name="单次检查风险值" stroke="#0156ff" strokeWidth={2.5} dot={{fill:'#fff',strokeWidth:2,r:4}} activeDot={{r:6}}><LabelList dataKey="score" formatter={(value:number)=>value.toFixed(2)} position="top" fill="#415a80" fontSize={11}/></Line></LineChart></ResponsiveContainer></div>

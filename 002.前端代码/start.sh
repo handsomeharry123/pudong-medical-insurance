@@ -1,49 +1,50 @@
 #!/bin/bash
-# 后台启动 vite dev server，关闭终端后继续运行
-# 用法：bash start.sh
-# 停止：bash stop.sh
+# 使用 macOS launchd 托管，服务不依赖启动终端的生命周期。
+set -euo pipefail
 cd "$(dirname "$0")"
-
-PID_FILE=/tmp/pudong-medical-insurance-vite.pid
+PROJECT_DIR="$PWD"
+LABEL="local.pudong-medical-insurance.vite"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG_FILE=/tmp/pudong-medical-insurance-vite.log
-PORT=3001
-
-# 只有返回本项目的页面，才能认定服务已经启动。
-# 不覆盖其他占用端口的服务（例如 Docker 转发的 BISHENG）。
-while lsof -iTCP:"$PORT" -sTCP:LISTEN -P -n >/dev/null 2>&1; do
-  if curl -fsS "http://localhost:$PORT/" 2>/dev/null | grep -q '<title>浦东新区医保数据治理与一体化应用平台</title>'; then
-    echo "✓ 项目已在 http://localhost:$PORT/ 运行"
-    exit 0
-  fi
-  PORT=$((PORT + 1))
-done
-if [ "$PORT" -ne 3001 ]; then
-  echo "3001 已被其他服务占用，改用 $PORT"
+NODE_BIN="$(command -v node)"
+if [ ! -f node_modules/vite/bin/vite.js ]; then
+  npm ci
 fi
-
-# 用 nohup + & 启动，完全脱离当前 shell
-# --no-clear-screen: 不清屏，--port 3001 --host 监听所有网卡
-nohup npm run dev -- --port "$PORT" > "$LOG_FILE" 2>&1 &
-VITE_PID=$!
-echo "$VITE_PID" > "$PID_FILE"
-disown $VITE_PID 2>/dev/null
-
-echo "vite PID: $VITE_PID"
-echo "等待启动..."
-
-# 最多 15s 等待监听
+mkdir -p "$HOME/Library/LaunchAgents"
+export PROJECT_DIR LABEL PLIST LOG_FILE NODE_BIN
+python3 - <<'PYTHON'
+import os, plistlib
+v = os.environ
+with open(v['PLIST'], 'wb') as f:
+    plistlib.dump({
+        'Label': v['LABEL'],
+        'ProgramArguments': [v['NODE_BIN'], v['PROJECT_DIR'] + '/node_modules/vite/bin/vite.js', '--port', '3001', '--strictPort'],
+        'WorkingDirectory': v['PROJECT_DIR'],
+        'RunAtLoad': True,
+        'KeepAlive': {'SuccessfulExit': False},
+        'StandardOutPath': v['LOG_FILE'],
+        'StandardErrorPath': v['LOG_FILE'],
+        'EnvironmentVariables': {'PATH': os.environ['PATH']},
+    }, f)
+PYTHON
+DOMAIN="gui/$(id -u)"
+if ! launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
+  if lsof -iTCP:3001 -sTCP:LISTEN -n -P >/dev/null 2>&1; then
+    echo "3001 端口已被占用，请先停止占用服务。"
+    exit 1
+  fi
+  launchctl bootstrap "$DOMAIN" "$PLIST"
+else
+  launchctl kickstart "$DOMAIN/$LABEL"
+fi
 for i in $(seq 1 15); do
-  sleep 1
-  if curl -fsS "http://localhost:$PORT/" 2>/dev/null | grep -q '<title>浦东新区医保数据治理与一体化应用平台</title>'; then
-    echo
-    echo "✓ 项目已在 http://localhost:$PORT/ 运行 (用时 ${i}s)"
-    echo "日志: tail -f $LOG_FILE"
-    echo "停止: bash stop.sh"
+  if curl -fsS --max-time 2 http://localhost:3001/ | grep -q '<title>浦东新区医保数据治理与一体化应用平台</title>'; then
+    echo "✓ 项目已在 http://localhost:3001/ 运行（launchd 托管）"
+    echo "日志: $LOG_FILE"
     exit 0
   fi
+  sleep 1
 done
-
-echo
-echo "✗ 15s 内未监听到 3001，输出最近日志："
+echo "启动失败，最近日志："
 tail -50 "$LOG_FILE"
 exit 1

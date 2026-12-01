@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Segmented, Tooltip as Hint } from 'antd';
-import { ArrowLeftOutlined, CloseOutlined, ExpandOutlined, ShrinkOutlined, ReloadOutlined, PlusOutlined, MinusOutlined } from '@ant-design/icons';
+import { SafetyCertificateOutlined, RocketOutlined, AuditOutlined, AimOutlined, ScheduleOutlined, CloseOutlined, ArrowLeftOutlined, ExpandOutlined, ShrinkOutlined, ReloadOutlined, PlusOutlined, MinusOutlined } from '@ant-design/icons';
 import { BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { money } from './regulator/data';
-import { snapshot, totals, risks, riskColors, riskStructure, settlement, trends, stages, progress, projectRanking, behaviorTotals, orgs, top10, sortRisk, summary, type Org, type Period } from './dashboard/model';
+import { snapshot, totals, risks, riskColors, riskStructure, settlement, trends, completedInspections, projectRanking, behaviorTotals, orgs, top10, sortRisk, summary, type Org, type Period } from './dashboard/model';
 import PudongMap3D from './dashboard/PudongMap3D';
 import { PROFILE_PATH } from '../analysis/profileData';
 import './Dashboard.css';
@@ -49,7 +49,7 @@ function RiskTrend({period}:{period:Period}){
 export default function Dashboard(){
  const navigate=useNavigate();
  const [expanded,setExpanded]=useState(false),[mode,setMode]=useState('地图'),[structure,setStructure]=useState('占比');
- const [trend,setTrend]=useState<Period>('月度'),[casePeriod,setCasePeriod]=useState<Period>('年度'),[projectMode,setProjectMode]=useState('总额');
+ const [trend,setTrend]=useState<Period>('月度'),[casePeriod]=useState<Period>('年度'),[projectMode,setProjectMode]=useState('总额');
  const [riskFilter,setRiskFilter]=useState(''),[sort,setSort]=useState('风险等级'),[selected,setSelected]=useState<Org|null>(null),[hovered,setHovered]=useState<Org|null>(null),[zoom,setZoom]=useState(1.14);
  const [hovering,setHovering]=useState(false),[otherHover,setOtherHover]=useState(false),[focused,setFocused]=useState(false),[pausedUntil,setPausedUntil]=useState(0),[clock,setClock]=useState(Date.now()),[summaryTime,setSummaryTime]=useState('自动生成');
  const lastInteraction=useRef(0);
@@ -62,7 +62,7 @@ export default function Dashboard(){
  const choose=(org:Org)=>{setSelected(org);pause();};
  const filter=(risk:string)=>{setRiskFilter(risk);setSelected(null);pause();};
  const visible=[...orgs.filter(o=>!riskFilter||o.risk===riskFilter)].sort(sort==='风险等级'?sortRisk:(a,b)=>b.latest-a.latest);
- const progressData=progress(casePeriod),projectData=projectRanking(projectMode);
+ const projectData=projectRanking(projectMode);
  const [summaryPage,setSummaryPage]=useState(0);
  const summaryItems=summary({mode,highOnly:riskFilter==='高风险',riskFilter,structure,trend,period:casePeriod,projectMode});
  const conclusions=Array.from({length:3},(_,i)=>summaryItems[(summaryPage*3+i)%summaryItems.length]);
@@ -97,7 +97,7 @@ export default function Dashboard(){
  </div>
  </section>
  <div className="history-side-col history-right-col" onMouseEnter={()=>setOtherHover(true)} onMouseLeave={()=>{setOtherHover(false);pause();}}>
- <Panel title="检查监管进度"><div className="history-stage-grid">{stages.map((stage,i)=><div key={stage.name} className={i===3?'done':''}><span><i>{String(i+1).padStart(2,'0')}</i>{stage.name}</span><strong>{stage.count}<small>次</small><em>{stage.status}</em></strong><p>平均{stage.status==='已办结'?'办理':'停留'} {stage.avg.toFixed(1)} 天</p></div>)}</div><div className="history-progress-head"><span>已办 / 待办案件</span><Segmented size="small" options={['年度','季度','月度']} value={casePeriod} onChange={v=>{setCasePeriod(v as Period);pause();}}/></div><div className="history-progress-bar" aria-label={`${progressData.label}已办${progressData.done}次，待办${progressData.pending}次`}><Hint title={`已办：${progressData.done}次，${(progressData.ratio*100).toFixed(1)}%；${progressData.start}—${snapshot}；形成结果视为办结`}><span className="completed" style={{width:`${progressData.ratio*100}%`}}/></Hint><Hint title={`待办：${progressData.pending}次，${((1-progressData.ratio)*100).toFixed(1)}%；${progressData.start}—${snapshot}；其余三个阶段视为待办`}><span className="pending" style={{width:`${(1-progressData.ratio)*100}%`}}/></Hint></div><div className="history-progress-values"><span><i/>已办 {progressData.done} <small>({(progressData.ratio*100).toFixed(1)}%)</small></span><span><i/>待办 {progressData.pending} <small>({((1-progressData.ratio)*100).toFixed(1)}%)</small></span></div></Panel>
+ <Panel title="检查监管进度" className="history-inspection-panel"><div className="history-inspection-cards"><div className="history-inspection-total"><div className="inspection-orbit" aria-hidden="true"><SafetyCertificateOutlined/></div><span>已完成检查总数</span><strong>{completedInspections.total}<small>次</small></strong><p>累计完成 · 全部检查类型</p></div><div className="history-inspection-types">{completedInspections.types.map((item,index)=><div key={item.name} className={`inspection-category inspection-category-${index}`}><span className="inspection-category-icon" aria-hidden="true">{[<RocketOutlined/>,<AuditOutlined/>,<AimOutlined/>,<ScheduleOutlined/>][index]}</span><span>{item.name}</span><strong>{item.count}<small>次</small></strong></div>)}</div></div></Panel>
  <Panel title="机构风险排名 TOP10"><Ranking onSelect={choose} onInteract={pause}/></Panel>
  </div></div>
  <div className="history-bottom-grid" onMouseEnter={()=>setOtherHover(true)} onMouseLeave={()=>{setOtherHover(false);pause();}}>
