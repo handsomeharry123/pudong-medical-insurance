@@ -277,3 +277,9 @@
 .topic-insurance .insurance-behavior-chart{position:relative;flex:1;min-height:260px;min-width:0}
 .check-profile .topic-insurance .insurance-behavior-chart>.recharts-responsive-container{position:absolute;inset:0;height:100%!important;width:100%!important}
 @media(max-width:1100px){.check-profile .topic-insurance .v11-insurance-equal{flex:none}.topic-insurance .insurance-behavior-chart{flex:none;height:280px}}
+
+/* Let the plot occupy the full card height alongside the comparison table. */
+.check-profile .history-comparison .history-chart{position:relative;flex:1 1 auto;height:auto;min-height:260px;width:100%}
+.check-profile .history-chart>.recharts-responsive-container{position:absolute;inset:0;width:100%!important;height:100%!important}
+.check-profile .history-comparison>section{padding-bottom:12px}
+@media(max-width:1100px){.check-profile .history-comparison .history-chart{flex:none;height:280px;min-height:280px}}

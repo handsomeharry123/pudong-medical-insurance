@@ -40,7 +40,7 @@ export default function InstitutionDetail(){
   return ()=>{observer.disconnect();window.removeEventListener('resize',resize);};
  },[code]);
  const checkRef=useRef<HTMLDivElement>(null),feeRef=useRef<HTMLDivElement>(null);
- useEffect(()=>{window.scrollTo(0,0);setDraft(emptyFilter);setFilter(emptyFilter);setFeeMode('次均');setMatrixMode('次均');setTrendType('');setError('');},[code]);
+ useEffect(()=>{window.scrollTo(0,0);setDraft(emptyFilter);setFilter(emptyFilter);setFeeMode('次均');setMatrixMode('总体占比');setTrendType('');setError('');},[code]);
  useEffect(()=>{
   if(hash!=='#checks'||!institution)return;setMainTab('checks');
   const frame=requestAnimationFrame(()=>checkRef.current?.scrollIntoView({block:'start'}));
