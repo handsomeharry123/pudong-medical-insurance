@@ -294,3 +294,9 @@
 .behavior-detail-drawer h3{margin-top:8px;}
 .behavior-detail-drawer .ant-table-tbody>tr>td{padding:4px 8px!important;}
 }
+
+/* Keep expandable behavior content distinct from the action row. */
+.institution-advice-row > details{padding:6px 0;line-height:1.8}
+.institution-advice-row > details > summary{cursor:pointer;overflow-wrap:anywhere}
+.institution-advice-row > details > p{margin:8px 0 4px;padding-left:16px}
+.institution-advice-row > details + footer{margin-top:20px}

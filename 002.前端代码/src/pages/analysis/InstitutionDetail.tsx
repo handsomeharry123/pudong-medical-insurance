@@ -71,11 +71,11 @@ export default function InstitutionDetail(){
  const projectMap=new Map<string,{code:string;name:string;amount:number}>();
  resultItems.forEach(r=>{const old=projectMap.get(r.code);projectMap.set(r.code,{code:r.code,name:r.name,amount:(old?.amount||0)+r.amount});});
  let cumulative=0;const projects=[...projectMap.values()].filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount).map(r=>{cumulative+=r.amount;return {...r,ratio:resultTotal?r.amount/resultTotal*100:0,cumulative:resultTotal?cumulative/resultTotal*100:0};});
- const topBehaviors=behaviors.slice(0,3),topAmount=topBehaviors.reduce((n,r)=>n+r.amount,0);
- const leading=behaviors[0],leadingVisits=profileVisits.map(name=>({name,amount:resultItems.filter(r=>r.behavior===leading?.name&&r.visit===name).reduce((n,r)=>n+r.amount,0)})).sort((a,b)=>b.amount-a.amount);
+ const topBehaviors=behaviors.slice(0,3);
+
  const pendingChecks=checks.filter(c=>!hasProfileResult(c));
  const showChecks=(pendingOnly=false)=>{const next={...emptyFilter,stage:pendingOnly?['数据筛查','网审分工','实施网审','任务派发','检查实施','调查取证']:[]};setDraft(next);setFilter(next);setRecordPage(1);setMainTab('checks');setMoreFilters(true);setError('');};
- const summary=valid.length?[`该机构综合风险值为${institution.hasScore?institution.score.toFixed(2):'—'}分，当前为${institution.risk}。`,...(resultTotal?[`在${valid.map(c=>c.start).sort()[0]}至${valid.map(c=>c.end).sort().at(-1)}内，违规费用主要集中于${topBehaviors.map(r=>r.name).join('、')}，合计涉及${formatMoney(topAmount)}元，占违规费用总额的${(topAmount/resultTotal*100).toFixed(2)}%。`]:['暂无有效违规费用数据。']),`另有${pending}次检查尚未形成结果。`]:['该机构的检查尚未结束，暂无可分析数据。可从检查记录中查看检查进度。'];
+ const summary=valid.length?[`该机构综合风险值为${institution.hasScore?institution.score.toFixed(2):'—'}分，当前为${institution.risk}。在${valid.map(c=>c.start).sort()[0]}至${valid.map(c=>c.end).sort().at(-1)}内，违规费用合计${formatMoney(resultTotal)}元，其中本地${formatMoney(resultItems.filter(r=>r.region==='本地').reduce((n,r)=>n+r.amount,0))}元、异地${formatMoney(resultItems.filter(r=>r.region==='异地').reduce((n,r)=>n+r.amount,0))}元；另有${pending}次检查尚未形成结果。`]:['该机构的检查尚未结束，暂无可分析数据。可从检查记录中查看检查进度。'];
 
  return <div className="profiles-page institution-detail institution-profile-detail">
   <ProfilePageHeader parents={[{title:'医疗机构监管履历画像',to:PROFILE_PATH}]} title={institution.name}/>
@@ -143,9 +143,9 @@ export default function InstitutionDetail(){
     <Section><div className="institution-advice-content">
  <div className="institution-advice-summary"><h3 className="institution-advice-summary-title">医小保监管摘要</h3><p className="institution-advice-summary-text">{summary.join('')}</p></div>
  <div className="institution-advice-list">
- {!valid.length&&<Button onClick={()=>showChecks(true)}>查看检查进度</Button>}
- {leading&&<article className="institution-advice-row"><header><h3>复核重点违规行为</h3></header><p>违规费用排名前{topBehaviors.length===3?'三':topBehaviors.length}的违规行为包括{topBehaviors.map(r=>r.name).join('、')}，合计涉及{formatMoney(topAmount)}元。其中，{leading.name}涉及{formatMoney(leading.amount)}元{leadingVisits[0]?`，主要集中于${leadingVisits[0].name}`:''}。</p><footer><Button onClick={()=>setAnalysisTab('fees')}>查看违规行为分析</Button><Button onClick={()=>setAnalysisTab('matrix')}>查看行为与就医类型分析</Button></footer></article>}
- {projects.length>0&&<article className="institution-advice-row"><header><h3>关注重点违规项目</h3></header><p>违规费用主要集中于{projects.slice(0,3).map(r=>r.name).join('、')}。</p><footer><Button onClick={()=>setAnalysisTab('projects')}>查看违规项目分析</Button></footer></article>}
+ {!valid.length&&<Button onClick={()=>showChecks(false)}>查看检查进度</Button>}
+ {topBehaviors.length>0&&<article className="institution-advice-row"><header><h3>复核重点违规行为</h3></header><p>按违规费用从高到低排序，主要的违规行为有以下{topBehaviors.length}类。</p>{topBehaviors.map(behavior=>{const items=resultItems.filter(r=>r.behavior===behavior.name);const visits=profileVisits.map(name=>({name,amount:items.filter(r=>r.visit===name).reduce((n,r)=>n+r.amount,0)})).sort((a,b)=>b.amount-a.amount);const grouped=new Map<string,{name:string,amount:number}>();items.forEach(r=>{const item=grouped.get(r.code)||{name:r.name,amount:0};item.amount+=r.amount;grouped.set(r.code,item);});const focusProjects=[...grouped.values()].filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount).slice(0,3);return <details key={behavior.name}><summary><strong>{behavior.name}｜{formatMoney(behavior.amount)}元</strong>，占同期违规费用总额的{(resultTotal?behavior.amount/resultTotal*100:0).toFixed(2)}%，主要集中于{visits[0]?.name}。</summary><p>重点项目：{focusProjects.map(r=>`${r.name}（${formatMoney(r.amount)}元、${(behavior.amount?r.amount/behavior.amount*100:0).toFixed(2)}%）`).join('、')}。</p></details>;})}<footer><Button onClick={()=>setAnalysisTab('fees')}>查看违规行为分析</Button><Button onClick={()=>setAnalysisTab('matrix')}>查看行为与就医类型分析</Button></footer></article>}
+ {projects.length>0&&<article className="institution-advice-row"><header><h3>关注重点违规项目</h3></header><p>综合来看，违规费用主要集中于{projects.slice(0,3).map(r=>`${r.name}，金额为${formatMoney(r.amount)}元，占比${r.ratio.toFixed(2)}%`).join('、')}。</p><footer><Button onClick={()=>setAnalysisTab('projects')}>查看违规项目分析</Button></footer></article>}
  {valid.length>0&&pending>0&&<article className="institution-advice-row"><header><h3>跟踪检查办理进度</h3></header><p>当前共有{pending}次检查尚未形成结果，其中{pendingChecks.map(c=>`${c.batch}检查在${c.stage}阶段`).join('；')}。建议跟踪未完成检查，推动检查结果及时形成。</p><footer><Button onClick={()=>showChecks(true)}>查看检查进度</Button></footer></article>}
 
  </div><p className="institution-advice-disclaimer">智能生成，仅供监管研判参考。</p></div></Section>

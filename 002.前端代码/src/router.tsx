@@ -3,6 +3,9 @@ import { ModulePlaceholder, platformModules } from './layouts/PlatformNavigation
 import InstitutionProfiles from './pages/analysis/InstitutionProfiles';
 import InstitutionDetail from './pages/analysis/InstitutionDetail';
 import CheckProfile from './pages/analysis/CheckProfile';
+import CareReview, { CareDetail } from './pages/care/CareReview';
+import CareWarning from './pages/care/CareWarning';
+import { CareTheme } from './pages/care/CareUI';
 import BasicLayout from './layouts/BasicLayout';
 import Portal, { PersonalCenter } from './pages/portal/Portal';
 import Login from './pages/portal/Login';
@@ -24,7 +27,11 @@ const router = createBrowserRouter([
       { path: 'modules/analysis/institution-profiles', element: <InstitutionProfiles /> },
       { path: 'modules/analysis/institution-profiles/:code', element: <InstitutionDetail /> },
       { path: 'modules/analysis/institution-profiles/:code/checks/:batch', element: <CheckProfile /> },
-      ...platformModules.filter(module => module.key !== 'analysis').map(module => ({ path: `modules/${module.key}`, element: <ModulePlaceholder /> })),
+      { path: 'modules/care', element: <Navigate to="/app/modules/care/review" replace /> },
+      { path: 'modules/care/review', element: <CareTheme><CareReview /></CareTheme> },
+      { path: 'modules/care/review/:id', element: <CareTheme><CareDetail /></CareTheme> },
+      { path: 'modules/care/warning', element: <CareTheme><CareWarning /></CareTheme> },
+      ...platformModules.filter(module => !['analysis','care'].includes(module.key)).map(module => ({ path: `modules/${module.key}`, element: <ModulePlaceholder /> })),
       { path: 'home/dashboard', element: <Dashboard /> },
       ...['overview', 'connector', 'skill', 'skill/manage', 'auto-tasks'].map(path => ({
         path: `home/${path}`, element: <HomePage />,
