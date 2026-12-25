@@ -82,10 +82,6 @@
 .duration-remark .ant-input-data-count {position:absolute;inset:auto calc(var(--du) * 8) calc(var(--du) * 3) auto;color:#66758d;font-size:12px}
 .duration-footer {justify-content:flex-end;gap:calc(var(--du) * 14);flex-wrap:wrap;padding:calc(var(--du) * 9) 1px calc(var(--du) * 3)}
 .duration-footer .ant-space {gap:10px!important;flex-wrap:wrap}
-.duration-footer .ant-btn {height:30px;padding-inline:14px;font-size:12px;font-weight:500;border-radius:5px;min-width:91px}
-.duration-footer .ant-space-item:first-child .ant-btn {min-width:100px}
-.duration-footer .ant-btn-dangerous.ant-btn-default {border-color:var(--blue);color:var(--blue)}
-.duration-footer .ant-btn-dangerous.ant-btn-default:not(:disabled):hover {background:#edf3ff}
 @container (max-width:910px) {
   .duration-layout {--du:1.1px}
   .duration-evidence {grid-template-columns:1fr 1fr}
@@ -98,7 +94,6 @@
   .duration-evidence,.duration-layout .duration-info {grid-template-columns:1fr}
   .duration-info>div+div {border:0;padding-left:calc(var(--du) * 14)}
   .duration-footer .ant-space {flex-wrap:wrap;gap:calc(var(--du) * 6)!important}
-  .duration-footer .ant-btn {padding-inline:calc(var(--du) * 9);min-width:0}
   .duration-bar {grid-template-columns:calc(var(--du) * 65) 1fr calc(var(--du) * 52);gap:calc(var(--du) * 8)}
 }
 @container (max-width:360px) {

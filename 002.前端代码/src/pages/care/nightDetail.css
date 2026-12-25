@@ -105,10 +105,6 @@
 .night-remark .ant-input-data-count { position:absolute; right:7px; bottom:3px; color:#647591; font-size:10px; }
 .night-detail footer { margin-top:15px; }
 .night-detail footer .ant-space { gap:10px !important; flex-wrap:wrap; }
-.night-detail footer .ant-btn { height:30px; font-size:11.5px; padding-inline:14px; border-radius:5px; font-weight:550; min-width:91px; }
-.night-detail footer .ant-space-item:first-child .ant-btn { min-width:100px; }
-.night-detail footer .ant-btn-default { border-color:#d5deef; }
-.night-detail footer .ant-btn-dangerous:not(:disabled) { color:var(--blue); border-color:var(--blue); }
 @container (max-width:850px) {
   .night-columns { grid-template-columns:1fr 1fr; }
   .night-columns section:first-child { grid-column:1/-1; }
@@ -121,7 +117,6 @@
   .night-columns { grid-template-columns:1fr; }
   .night-summary dl { grid-template-columns:1fr 1fr; }
   .night-detail .night-legend { flex-wrap:wrap; gap:6px; }
-  .night-detail footer .ant-btn { padding-inline:8px; min-width:0; }
   .night-axis { margin:16px 16px 0; font-size:9px; }
   .night-axis time:nth-of-type(even) { top:54px; }
   .night-axis>span { top:-18px; position:relative; }

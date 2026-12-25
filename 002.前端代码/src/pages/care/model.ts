@@ -74,10 +74,10 @@ export function matchType(value:unknown):string {
 // IDs and a common year/institution are demonstration identifiers, not source facts.
 const exampleBase={institution:institutions[0].code,person:'张*华',personId:'000137',object:'李*芳',origin:true};
 export const initialRecords:RecordItem[]=[
- {...exampleBase,id:'SL-01',businessNumber:'QR-20261218-001',type:'01',date:'2026-12-18',category:'待补数据',occurrence:'12-18 08:10 至 08:38',example:'duration',exampleReference:'相应原始记录',summary:'填报60分钟，打卡28分钟，相差32分钟。',comparison:[
+ {...exampleBase,id:'SL-01',businessNumber:'QR-20261218-001',type:'01',date:'2026-12-18',occurrence:'12-18 08:10 至 08:38',example:'duration',exampleReference:'相应原始记录',summary:'填报60分钟，打卡28分钟，相差32分钟。',comparison:[
   ['签到时间','08:10','08:10'],['签出时间','08:38','08:38'],['打卡时长','28分钟','28分钟'],['填报时长','60分钟','60分钟']
  ]},
- {...exampleBase,id:'SL-03',type:'03',institution:institutions[1].code,person:'李*梅',object:'陈*兰',businessNumber:'QD-20261217-002',date:'2026-12-17',category:'待补数据',occurrence:'12-17 23:16',example:'night',exampleReference:'相应原始记录',summary:'12月17日23:16签到，命中规则3。',comparison:[
+ {...exampleBase,id:'SL-03',type:'03',institution:institutions[1].code,person:'李*梅',object:'陈*兰',businessNumber:'QD-20261217-002',date:'2026-12-17',occurrence:'12-17 23:16',example:'night',exampleReference:'相应原始记录',summary:'12月17日23:16签到，命中规则3。',comparison:[
   ['签到日期','2026-12-17','2026-12-17'],['签到时间','23:16','23:16'],['机构类型','居家护理机构','居家护理机构'],['签到方式','移动端签到','移动端签到'],['数据来源','市级疑点表','护理服务签到表']
  ]},
  {...exampleBase,id:'SL-01-1',object:'周*兰',type:'01',date:'2026-12-18',category:'疑似误报',rule:'01-1',example:'duration-correction',exampleReference:'服务签到及服务时长，01-1',summary:'原记录50分钟；更正后有效时段08:30至09:30，单次60分钟，仅结算一次。',comparison:[

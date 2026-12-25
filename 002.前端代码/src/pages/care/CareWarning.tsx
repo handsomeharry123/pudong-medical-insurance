@@ -1,8 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useAuth} from '../../hooks/useAuth';
-import {Alert,Button,Checkbox,DatePicker,Descriptions,Input,Modal,Pagination,Select,Space,Table,Tabs,Tag,message} from 'antd';
+import {Alert,Button,Checkbox,DatePicker,Descriptions,Input,Modal,Pagination,Select,Space,Table,Tabs,Tag,Tooltip,message} from 'antd';
 import dayjs from 'dayjs';
-import {BankOutlined,DownOutlined,UpOutlined} from '@ant-design/icons';
+import {BankOutlined,DownOutlined,InfoCircleOutlined,UpOutlined} from '@ant-design/icons';
 import {CareMetric} from './CareUI';
 import ProfilePageHeader from '../analysis/ProfilePageHeader';
 import * as XLSX from 'xlsx';
@@ -205,6 +205,7 @@ export default function CareWarning(){
   setSnapshot(isSnapshot);
   switchMail(index);
  };
+ const sampleNote='示例机构、护理人员和疑点均为模拟数据。确认发送仅在本地生成演示批次。';
  const forRow=(r:typeof rows[number])=>mailFor(lookup(r.code)||{code:r.code,name:r.name,email:r.email,contact:'待提供'},r.unsent.length?r.unsent:r.records,period,dayjs().format('YYYY-MM-DD'),sample);
  const send=()=>{
   if(!batchConfirm||!preview.length)return;
@@ -271,13 +272,8 @@ export default function CareWarning(){
    else previewMails([forRow(r)],false);
   }}>预览邮件</Button>}
  ];
- const updated=confirmed.reduce((latest,r)=>r.reviewedAt&&r.reviewedAt>latest?r.reviewedAt:latest,'')||uploadTime;
  return <div className="profiles-page care-page care-warning">
- <ProfilePageHeader
-  parents={[{title:'长护险监管',to:CARE}]}
-  title="一键预警"
-  meta={<span>数据更新时间　{updated}</span>}
- />
+ <ProfilePageHeader parents={[{title:'长护险监管',to:CARE}]} title="长护险一键预警" meta={<><Tooltip trigger={['hover','focus']} title={sample?sampleNote:'实际导入数据，当前邮件流程用于前端演示'}><span className="care-mode" tabIndex={0}><InfoCircleOutlined/>{sample?'文档示例 · 模拟明细':'实际导入数据 · 邮件流程演示'}</span></Tooltip><span>数据更新时间：{confirmed.map(r=>r.reviewedAt||'').sort().at(-1)||'—'}</span></>}/>
  <div className="profiles-body">
  <section className="care-panel care-filter-panel">
   <div className="care-fields">
@@ -399,38 +395,14 @@ export default function CareWarning(){
  </div></section></div>
  <Modal centered className="care-modal" title="选择护理机构" open={selection} width={1000} onCancel={()=>setSelection(false)} onOk={()=>{update({codes:chosen});setSelection(false)}} okText="应用筛选" cancelText="取消"><div className="care-two"><div className="care-dialog-panel"><Tabs items={[{key:'search',label:'搜索勾选',children:<><Input.Search placeholder="机构代码或名称" value={search} onChange={e=>setSearch(e.target.value)}/><div className="care-selection">{roster.filter(x=>(x.code+x.name).includes(search)).map(x=><Checkbox key={x.code} checked={chosen.includes(x.code)} onChange={e=>setChosen(old=>e.target.checked?[...old,x.code]:old.filter(c=>c!==x.code))}>{x.code}　{x.name}</Checkbox>)}</div></>},{key:'paste',label:'批量粘贴',children:<><Input.TextArea rows={7} value={paste} onChange={e=>setPaste(e.target.value)} placeholder="粘贴机构代码或机构全称，每行一家"/><p>输入行数：{paste.split(/\n/).filter(x=>x.trim()).length}</p><Space><Button type="primary" onClick={()=>{const list=paste.split(/\n/).map(x=>x.trim()).filter(Boolean);const uniqueInput=Array.from(new Set(list));const resolved=uniqueInput.map(x=>{const code=roster.find(i=>i.code===x);return code?[code]:roster.filter(i=>i.name===x)});const found=resolved.filter(x=>x.length===1).map(x=>x[0].code);const unique=Array.from(new Set(found));const ambiguous=resolved.filter(x=>x.length>1);setSameNameChoices(ambiguous);setChosen(old=>Array.from(new Set([...old,...unique])));setMatches('已匹配 '+unique.length+'，重复 '+(list.length-uniqueInput.length+found.length-unique.length)+'，同名待选 '+ambiguous.length+'，未匹配 '+resolved.filter(x=>!x.length).length);}}>重新匹配</Button><Button onClick={()=>{setPaste('');setMatches('');setSameNameChoices([])}}>清空输入</Button></Space><p>{matches}</p>{sameNameChoices.map((items,i)=><div key={i}><span>同名待选：</span>{items.map(x=><Checkbox key={x.code} checked={chosen.includes(x.code)} onChange={e=>setChosen(old=>e.target.checked?Array.from(new Set([...old,x.code])):old.filter(c=>c!==x.code))}>{x.code} {x.name}</Checkbox>)}</div>)}</>},{key:'group',label:'常用机构组',children:<>{groupsSaved.map(g=><Button key={g.name} onClick={()=>setChosen(old=>Array.from(new Set([...old,...g.codes])))}>{g.name}</Button>)}<Input placeholder="常用机构组名称" value={groupName} onChange={e=>setGroupName(e.target.value)}/><Button disabled={!groupName||!chosen.length} onClick={()=>{setGroupsSaved(old=>[...old.filter(g=>g.name!==groupName),{name:groupName,codes:chosen}]);setGroupName('');message.success('已保存常用机构组')}}>保存为常用机构组</Button></>} ]}/></div><div className="care-dialog-panel"><div className="care-spread"><h3>已选机构 {chosen.length} 家</h3><Button type="link" onClick={()=>setChosen([])}>全部清空</Button></div><Input.Search placeholder="搜索已选机构" value={selectedSearch} onChange={e=>setSelectedSearch(e.target.value)}/><Table className="care-table" size="small" rowKey="code" dataSource={roster.filter(i=>chosen.includes(i.code)&&(i.name+i.code).includes(selectedSearch))} pagination={{pageSize:6,simple:true,showSizeChanger:false}} columns={[{title:'机构代码',dataIndex:'code'},{title:'机构名称',dataIndex:'name'},{title:'操作',render:(_,i)=><Button type="link" onClick={()=>setChosen(old=>old.filter(c=>c!==i.code))}>移除</Button>}]}/></div></div></Modal>
  <Modal centered className="care-modal care-mail-modal" open={!!current} width={1254} onCancel={closePreview}
-  title={<div className="care-mail-head">
-   <div className="care-mail-head-main">
-    <b>{batchConfirm?'发送前确认':snapshot?'邮件快照':'预览邮件'}</b>
-    {snapshot?<span className="care-muted">{previous&&!previous.time?'版本 '+previous.version:current?.time+'　'+current?.status}</span>:
-     <span className="care-muted">智能体已自动填写主题、正文及联系人</span>}
-    {preview.length>1&&<span className="care-muted" aria-live="polite">｜　{mailIndex+1} / {preview.length}</span>}
-    {snapshot&&latestMail?.previousVersions?.length?(
-     <Select size="small" aria-label="邮件版本" value={current?.version} onChange={version=>{setSnapshotVersion(version);setAttachmentPage(1)}}
-      options={[...latestMail.previousVersions,latestMail].map(v=>({value:v.version,label:'版本 '+v.version}))}/>
-    ):null}
-    {dataChanged&&<Tag color="orange">数据变更</Tag>}
-   </div>
-   {preview.length>1&&<Space className="care-mail-head-nav">
-    <Button type="link" disabled={!mailIndex} onClick={()=>switchMail(mailIndex-1)}>上一家</Button>
-    <Button type="link" disabled={mailIndex===preview.length-1} onClick={()=>switchMail(mailIndex+1)}>下一家 →</Button>
-   </Space>}
-  </div>}
-  footer={<div className="care-footer care-mail-footer">
-   <span className="care-muted">{batchConfirm?'仅在本地生成批次，邮件不会发出。本批次共 '+preview.length+' 封邮件，每封附 1 份对应机构的疑点数据表，合计 '+preview.reduce((s,m)=>s+m.records.length,0)+' 条。':''}</span>
-   <Space><Button onClick={closePreview}>{snapshot?'关闭':'返回修改'}</Button>
-    {batchConfirm&&<Button type="primary" onClick={send}>确认发送 {preview.length} 封邮件</Button>}
-   </Space>
-  </div>}>
+  title={batchConfirm ? '邮件预览与发送前确认' : snapshot ? '邮件快照' : '预览邮件'}
+  footer={<div className="care-footer care-mail-footer"><span>{batchConfirm?'本批次 '+preview.length+' 封独立邮件，每封1份附件，合计 '+preview.reduce((s,m)=>s+m.records.length,0)+' 条疑点':''}</span><Space><Button onClick={()=>setPreview([])}>返回修改</Button>{batchConfirm&&<Button type="primary" onClick={send}>确认发送</Button>}</Space></div>}>
   {current&&<div ref={mailContent} key={current.code} className="care-mail-content">
-   <div className="care-mail-meta">
-    <div className="care-mail-meta-row">
-     <span className="care-mail-meta-label">收件人</span>
-     <span className="care-mail-meta-value">{recipientLine(current)}</span>
-     {emailValid(current.email)?<Tag color="green">地址格式正确</Tag>:<Tag color="orange">地址待核对</Tag>}
-    </div>
-    <div className="care-mail-meta-row"><span className="care-mail-meta-label">邮件主题</span><span className="care-mail-meta-value">{current.subject}</span></div>
-   </div>
+   <Descriptions column={1} items={[
+    {key:'1',label:'收件人',children:recipientLine(current)},
+    {key:'2',label:'邮件主题',children:current.subject},
+    {key:'3',label:'地址校验',children:emailValid(current.email)?'地址格式正确':'地址待核对'}
+   ]}/>
    <div className="care-mail-body">{bodyLines.map((line,i)=>
     <p key={i} className={line.startsWith('浦东新区医保中心')||(i===bodyLines.length-1&&/^20\d{2}[- 年]/.test(line))?'care-mail-sign':''}>{line}</p>
    )}</div>

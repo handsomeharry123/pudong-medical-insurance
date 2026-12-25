@@ -493,10 +493,6 @@ export function CareDetail(){
  const originalLabel=r.supplement?r.supplement.file+' / '+r.supplement.sheet+' / 第'+r.supplement.row+'行':r.exampleReference?'相应原始记录.xlsx / '+t.label:'待补充';
  const applicable=rules.filter(x=>x.id===r.type||x.id.startsWith(r.type+'-'));
  const facts=[['护理机构',recordInstitution(r)],['护理人员',r.person],['服务对象',r.object],['服务日期',r.dateEnd?r.date+' 至 '+r.dateEnd:r.date],[businessField,businessValue]];
- const diffText=correctedDuration?'原记录 09:20 − 08:30 = 50 分钟，更正后 09:30 − 08:30 = 60 分钟。'
-  :correctedNight?'实际签到时间为 15:00，疑点表采用了上传时间 23:30。'
-  :split?'两次有效打卡分别为 50 分钟和 80 分钟，需核实是否允许合并计时。'
-  :r.summary;
  function submit(conclusion:'通过'|'不通过'){
   const text=durationExample?durationInfo(r!).number:r!.businessNumber||r!.id;
   modal.confirm({title:'审核'+conclusion,content:text+'：'+(conclusion==='通过'?(r!.origin?'保留原有疑点':'新增至疑点清单'):(r!.origin?'移出疑点清单':'不予纳入疑点清单')),okText:'确认',cancelText:'取消',onOk:()=>{
@@ -544,46 +540,36 @@ export function CareDetail(){
  </section>
  <div className="care-review-grid">
  <section className="care-panel">
-  <h2>疑点数据与原始数据比对</h2>
+  <h2>数据比对</h2>
   <Table className="care-table care-evidence-table" size="small" tableLayout="fixed" pagination={false} rowKey="field"
    dataSource={comparison.map(([field,suspect,source])=>({field,suspect,source}))}
    columns={[{title:'核对字段',dataIndex:'field',width:'24%'},{title:'疑点数据',dataIndex:'suspect',width:'31%'},{title:'原始数据',dataIndex:'source'}]}/>
   <div className="care-sources">疑点来源　{sourceLabel}<br/>原始来源　{originalLabel}</div>
  </section>
  <section className="care-panel">
-  <h2>适用规则<small>{r.rule||t.id}</small></h2>
-  <div className="care-highlight"><strong>{rule?.name||t.label}</strong><span>{rule?rule.condition:t.method}</span></div>
+  <h2>差异分析</h2>
+  {correctedDuration?<p>原记录 09:20 − 08:30 = 50 分钟，更正后 09:30 − 08:30 = 60 分钟。</p>
+   :correctedNight?<p>实际签到时间为 15:00，疑点表采用了上传时间 23:30。</p>
+   :split?<p>两次有效打卡分别为 50 分钟和 80 分钟，需核实是否允许合并计时。</p>
+   :<p>{r.summary}</p>}
+  {r.missing&&<div className="care-verification">待核实：{r.missing}</div>}
+  {r.category==='疑似误报'&&<p>核实符合排除条件后，建议排除。</p>}
+  <h2>核查建议</h2>
+  <p>{r.example==='rule-example'&&r.type==='04'?'先核对护理和住院记录的参保人编号，再调取服务对象本人的住院流水，确认服务和结算时是否住院。':t.method}</p>
+  <div className="care-guidance-actions"><Button onClick={()=>setRaw('原始记录')}>核查原始记录</Button>
+  {isDuration&&<Button onClick={()=>setRaw('服务确认单')}>服务确认单</Button>}
+  {isNight&&<Button onClick={()=>setRaw('服务计划')}>服务计划</Button>}
+  {r.category==='待补数据'&&!r.conclusion&&<Upload showUploadList={false} accept=".xls,.xlsx" beforeUpload={file=>{void supplement(file);return false}}><Button>补充数据</Button></Upload>}</div>
+  <h2>适用规则</h2>
   <dl className="care-rule-facts">
+   <div><dt>规则编号</dt><dd>{r.rule?r.rule:t.id}</dd></div>
    <div><dt>核验对象</dt><dd>{t.fields}</dd></div>
    <div><dt>规则版本</dt><dd>{r.exampleReference?'模拟版 V1.0':'待核验业务发生时适用版本'}</dd></div>
    {rule&&<div><dt>{r.category==='疑似误报'?'排除依据':'排除条件'}</dt><dd>{rule.condition}</dd></div>}
   </dl>
   {applicable.some(x=>x!==rule)&&<Collapse ghost items={[{key:'conditions',label:rule?'查看其他排除条件':'查看排除规则条件',children:applicable.filter(x=>x!==rule).map(x=><p key={x.id}><b>{x.id}</b> {x.condition}</p>)}]}/>}
  </section>
- <section className="care-panel">
-  <h2>差异分析<small>差异摘要</small></h2>
-  <div className="care-highlight care-diff"><strong>{diffText}</strong></div>
-  <dl className="care-analysis-facts">
-   <div><dt>待处理类别</dt><dd>{r.category||'—'}</dd></div>
-   {r.missing&&<div><dt>待核实</dt><dd>{r.missing}</dd></div>}
-   <div><dt>核查状态</dt><dd>{r.conclusion?'审核'+r.conclusion:r.savedAt?'核查中':'待核查'}</dd></div>
-  </dl>
-  {r.category==='疑似误报'&&<p>核实符合排除条件后，建议排除。</p>}
- </section>
  </div>
- <section className="care-panel care-evidence-analysis">
-  <h2>{correctedDuration||split?'服务时长对比':correctedNight?'签到时间轴':'关联明细'}</h2>
- {correctedDuration?<ValueBars values={[['原记录（已作废）',50],['更正后的有效记录',60]]} threshold={60}/>
- :split?<ValueBars values={[['第一次有效打卡',50],['第二次有效打卡',80]]} threshold={60}/>
- :correctedNight?<><div className="care-day-timeline"><i style={{left:'62.5%'}}/><b style={{left:'62.5%'}}>15:00 实际签到</b><i style={{left:'97.9%'}}/><b style={{right:0,top:37}}>23:30 上传</b></div><div className="care-time-label"><span>00:00</span><span>24:00</span></div></>
- :<RelatedEvidence record={r} comparison={comparison} onOpen={()=>setRaw('原始记录')}/>}
-  <h2>核查建议</h2>
-  <p>{r.example==='rule-example'&&r.type==='04'?'先核对护理和住院记录的参保人编号，再调取服务对象本人的住院流水，确认服务和结算时是否住院。':t.method}</p>
- <div className="care-guidance-actions"><Button onClick={()=>setRaw('原始记录')}>核查原始记录</Button>
-  {isDuration&&<Button onClick={()=>setRaw('服务确认单')}>服务确认单</Button>}
-  {isNight&&<Button onClick={()=>setRaw('服务计划')}>服务计划</Button>}
-  {r.category==='待补数据'&&!r.conclusion&&<Upload showUploadList={false} accept=".xls,.xlsx" beforeUpload={file=>{void supplement(file);return false}}><Button>补充数据</Button></Upload>}</div>
- </section>
  <section className="care-panel care-review-remark">
   <div className="care-remark-title"><h2>审核备注</h2>{!r.conclusion&&<Button onClick={saveRemark}>保存备注</Button>}</div>
   <Input.TextArea placeholder="填写核查依据或需跟进的事项" value={remark} onChange={e=>setRemark(e.target.value)} maxLength={500} showCount rows={3} readOnly={!!r.conclusion&&!correct}/>

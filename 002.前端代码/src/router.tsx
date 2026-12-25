@@ -4,6 +4,7 @@ import InstitutionProfiles from './pages/analysis/InstitutionProfiles';
 import InstitutionDetail from './pages/analysis/InstitutionDetail';
 import CheckProfile from './pages/analysis/CheckProfile';
 import CareReview, { CareDetail } from './pages/care/CareReview';
+import CareSupervision from './pages/care/supervision/CareSupervision';
 import CareWarning from './pages/care/CareWarning';
 import { CareTheme } from './pages/care/CareUI';
 import BasicLayout from './layouts/BasicLayout';
@@ -30,6 +31,7 @@ const router = createBrowserRouter([
       { path: 'modules/care', element: <Navigate to="/app/modules/care/review" replace /> },
       { path: 'modules/care/review', element: <CareTheme><CareReview /></CareTheme> },
       { path: 'modules/care/review/:id', element: <CareTheme><CareDetail /></CareTheme> },
+      { path: 'modules/care/institutions/:code?/:worker?', element: <CareTheme><CareSupervision /></CareTheme> },
       { path: 'modules/care/warning', element: <CareTheme><CareWarning /></CareTheme> },
       ...platformModules.filter(module => !['analysis','care'].includes(module.key)).map(module => ({ path: `modules/${module.key}`, element: <ModulePlaceholder /> })),
       { path: 'home/dashboard', element: <Dashboard /> },
