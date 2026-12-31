@@ -1,79 +1,31 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useAuth} from '../../hooks/useAuth';
 import {Link,useNavigate,useParams} from 'react-router-dom';
-import {Alert,Button,Collapse,DatePicker,Descriptions,Input,Modal,Pagination,Progress,Select,Space,Steps,Table,Tabs,Tag,TreeSelect,Upload,message} from 'antd';
-import {UploadOutlined,DownOutlined,UpOutlined} from '@ant-design/icons';
+import {Alert,Button,Progress,Collapse,Descriptions,Input,Modal,Pagination,Select,Space,Steps,Table,Tabs,Tag,TreeSelect,Upload,message} from 'antd';
 import {CareMetric} from './CareUI';
 import dayjs from 'dayjs';
-import {unzipSync} from 'fflate';
-import unrarWasm from 'node-unrar-js/esm/js/unrar.wasm?url';
-import {createExtractorFromData} from 'node-unrar-js/esm/index.esm.js';
 import ProfilePageHeader from '../analysis/ProfilePageHeader';
-import {CARE,categories,types,rules,initialRecords,pending,getType,sampleInstitutionCode,restoreSampleInstitution,recordInstitution,RecordItem} from './model';
-import {Sheet,Imported,parseWorkbook,validateSheet,validateFile,counts,failedRows,identifyPeriod,buildImportedRecords,fileKey,mergeRetriedFile} from './importData';
+import {CARE,categories,types,rules,pending,getType,sampleInstitutionCode,recordInstitution,RecordItem} from './model';
 import {useStored} from './useStored';
 import '../analysis/profiles.css';
 import './care.css';
 import NightDetail from './NightDetail';
 import DurationDetail,{durationInfo} from './DurationDetail';
 
-function useReviewRecords(){
- const [sample,saveSample]=useStored('sample',true);
- const [records,setRecords]=useStored('records',initialRecords);
- // Refresh cached sample fields while retaining saved remarks and review history.
- const defaults=new Map(initialRecords.map(item=>[item.id,item]));
- return [useMemo(()=>records.map(saved=>{
-  const item=sample?restoreSampleInstitution(saved):saved;
-  const preset=item.example && defaults.get(item.id);
-  if(!preset)return item;
-  if(item.example==='night' && !item.businessNumber)return {...item,...preset};
-  return {...item,person:preset.person,object:preset.object,category:preset.category||item.category,exampleDetails:preset.exampleDetails,missing:preset.missing,summary:item.candidates?.length?item.summary:preset.summary,exampleReference:preset.exampleReference,comparison:preset.comparison,institutionLabel:preset.institutionLabel};
- }),[records,sample]),setRecords,sample,saveSample] as const;
-}
-
-const exampleFiles:Imported[]=[
- validateFile({
-  name:'市级疑点表.xlsx',status:'成功',reason:'',
-  sheets:types.filter(t=>initialRecords.some(r=>r.type===t.id&&r.origin)).map(t=>{
-   const rows=initialRecords.filter(r=>r.type===t.id&&r.origin).map(r=>({
-    '记录编号':r.id,'业务日期':r.date,'疑点类型编号':t.id,'护理机构':recordInstitution(r),'护理人员':r.person,'服务对象':r.object,
-    ...Object.fromEntries((r.comparison||[]).map(([field,value])=>[field,value]))
-   }));
-   return validateSheet(t.id+' '+t.label,'疑点数据',rows);
-  })
- }),
- validateFile({
-  name:'相应原始记录.xlsx',status:'成功',reason:'',
-  sheets:types.filter(t=>initialRecords.some(r=>r.type===t.id)).map(t=>validateSheet(t.id+' '+t.label,'基础数据',initialRecords.filter(r=>r.type===t.id).map(r=>({
-   '业务编号':r.id,'服务日期':r.date,'服务对象':r.object,...r.exampleDetails,...Object.fromEntries((r.comparison||[]).map(([field,_,value])=>[field,value]))
-  }))))
- }),
- validateFile({name:'长护险疑点排除规则库.xlsx',status:'成功',reason:'',sheets:[validateSheet('排除规则','规则数据',rules.map(r=>({'规则编号':r.id,'判断条件':r.condition})))]})
-];
+import {useReviewRecords,exampleFiles} from './useReviewRecords';
+import {identifyPeriod,fileKey,parseWorkbook} from './importData';
 const cols=(keys:string[])=>keys.map(key=>({title:key,dataIndex:key,key,render:(v:unknown)=>String(v??'—')}));
 const timestamp=()=>dayjs().format('YYYY-MM-DD HH:mm:ss');
 const parents=[{title:'长护险监管',to:CARE}];
 export default function CareReview(){
- const [modal,contextHolder]=Modal.useModal();
- const {currentUser}=useAuth();
- const operator=currentUser?.name||'—';
- const [importOpen,setImportOpen]=useState(false);
- const [records,setRecords,currentSample,saveSample]=useReviewRecords();
- const [storedFiles,saveFiles]=useStored('files',exampleFiles);
+ const [records,,currentSample]=useReviewRecords();
+ const [storedFiles]=useStored('files',exampleFiles);
  const currentFiles=useMemo(()=>currentSample?storedFiles.map(file=>
   exampleFiles.find(f=>f.name===file.name.replace('（文档示例）.xlsx','.xlsx'))||file
  ):storedFiles,[currentSample,storedFiles]);
- const [files,setFiles]=useState(currentFiles);
- const [period,setPeriod]=useState<string[]>([]);
- const [confirmed,setConfirmed]=useStored<string[]>('confirmed',[]);
- const [phase,setPhase]=useStored('phase',-1);
- const [,setConfirmationLog]=useStored<{identified:string[];confirmed:string[];operator:string;time:string}[]>('confirmation-log',[]);
- const [currentUploadTime,saveUploadTime]=useStored('uploadTime','—');
- const [uploadTime,setUploadTime]=useState(currentUploadTime);
- const [sample,setSample]=useState(currentSample);
- const [tab,setTab]=useStored('tab','待处理');
+ const [confirmed]=useStored<string[]>('confirmed',currentSample?identifyPeriod(currentFiles).period:[]);
+ const [phase,setPhase]=useStored('phase',4);
  const [type,setType]=useStored('type','');
- const [draftInstitution,setDraftInstitution]=useState('');
  const [storedInstitution,setInstitution]=useStored('institution','');
  const institution=currentSample?sampleInstitutionCode(storedInstitution):storedInstitution;
  const [category,setCategory]=useStored('category-filter','');
@@ -82,38 +34,13 @@ export default function CareReview(){
  const [page,setPage]=useStored('page',1);
  const [pageSize,setPageSize]=useStored('page-size',10);
  const [focus,setFocus]=useStored('review-focus','');
- const [preview,setPreview]=useState<{file:string;sheet:Sheet}>();
- const [loading,setLoading]=useState<{name:string;percent:number}[]>([]);
- const [draftCategories,setDraftCategories]=useState<Record<string,string>>({});
- const [expandedFiles,setExpandedFiles]=useState<string[]>(files.filter(f=>['失败','部分成功'].includes(f.status)).map(fileKey));
- const [expanded,setExpanded]=useState(true);
- const [startTime,setStartTime]=useStored('started',0);
- const importedCandidates=useMemo(()=>sample?[]:buildImportedRecords(files,records),[sample,files,records]);
- const usable=sample?files.some(f=>f.sheets.some(s=>s.category==='疑点数据'&&s.validRows.length)):importedCandidates.length>0;
+ const [startTime]=useStored('started',0);
  const running=phase>=0&&phase<4;
- const identified=identifyPeriod(files);
- const failedFiles=files.filter(f=>f.status==='失败'||f.status==='部分成功');
- const scopeRecords=sample?records:importedCandidates;
- const institutions=new Map(scopeRecords.map(r=>[r.institution,recordInstitution(r)]));
- const importHint=loading.length?'正在读取文件…'
-  :Object.keys(draftCategories).length?'请先重新校验已修改类别的文件'
-  :!usable?'请上传可核对的疑点数据'
-  :period.length!==2||period[0]>period[1]?'请选择数据时间段'
-  :'';
- const canBegin=!running&&!importHint;
-
- function openImport(){
-  setFiles(currentFiles);
-  setSample(currentSample);
-  setUploadTime(currentUploadTime);
-  setPeriod([]);
-  setDraftInstitution(institution);
-  setDraftCategories({});
-  setExpanded(true);
-  setExpandedFiles(currentFiles.filter(f=>['失败','部分成功'].includes(f.status)).map(fileKey));
-  setImportOpen(true);
- }
+ const showResults=!running;
  const [processed,setProcessed]=useStored('processed',0);
+ const files=currentFiles;
+ const sample=currentSample;
+ const [tab,setTab]=useStored('tab','疑点数据');
  const workSheets=files.flatMap(f=>f.sheets.filter(s=>(s.category==='疑点数据'||s.category==='基础数据')&&s.validRows.length).map(s=>({file:fileKey(f),sheet:s})));
  const totalTables=workSheets.length;
  const [elapsed,setElapsed]=useState(0);
@@ -131,79 +58,6 @@ export default function CareReview(){
   },phase===2?230:850);
   return ()=>clearTimeout(timer);
  },[phase,running,processed,totalTables,setPhase,setProcessed,setTab,setPage]);
- async function importFiles(incoming:File[],replace?:Imported){
-  setLoading(incoming.map(f=>({name:f.name,percent:0})));
-  const results:Imported[]=[];
-  for(const file of incoming){
-   const updateProgress=(percent:number)=>setLoading(old=>old.map(x=>x.name===file.name?{...x,percent}:x));
-   try{
-    const bytes=await new Promise<ArrayBuffer>((resolve,reject)=>{
-     const reader=new FileReader();
-     reader.onprogress=e=>{if(e.lengthComputable)updateProgress(Math.round(e.loaded/e.total*100));};
-     reader.onload=()=>resolve(reader.result as ArrayBuffer);reader.onerror=()=>reject(reader.error);
-     reader.readAsArrayBuffer(file);
-    });
-    if(/\.zip$/i.test(file.name)){
-     const entries=Object.entries(unzipSync(new Uint8Array(bytes))).filter(([name])=>!name.endsWith('/'));
-     for(const [name,data] of entries) results.push({...(/\.xlsx?$/i.test(name)?parseWorkbook(name,data):{name,status:'跳过',reason:'非业务文件',sheets:[]}),archive:file.name});
-     if(!entries.length)results.push({name:file.name,status:'失败',reason:'压缩包内无文件',sheets:[],unknownCount:false});
-    }else if(/\.rar$/i.test(file.name)){
-     const wasmBinary=await (await fetch(unrarWasm)).arrayBuffer();
-     const extractor=await createExtractorFromData({data:bytes,wasmBinary});
-     let count=0;
-     for(const entry of extractor.extract().files){
-      if(entry.fileHeader.flags.directory)continue;
-      count++;
-      const name=entry.fileHeader.name;
-      results.push({...(/\.xlsx?$/i.test(name)&&entry.extraction?parseWorkbook(name,entry.extraction):{name,status:'跳过',reason:'非业务文件',sheets:[]}),archive:file.name});
-     }
-     if(!count)results.push({name:file.name,status:'失败',reason:'压缩包内无文件',sheets:[],unknownCount:false});
-    }else if(/\.xlsx?$/i.test(file.name))results.push(parseWorkbook(file.name,bytes));
-    else results.push({name:file.name,status:'跳过',reason:'非业务文件',sheets:[]});
-   }catch{
-    const archive=/\.(zip|rar)$/i.test(file.name);
-    results.push({name:file.name,status:'失败',reason:archive?'压缩包无法解压，内部文件数未知':'无法读取文件',sheets:[],unknownCount:archive});
-   }
-   updateProgress(100);
-  }
-  // New uploads define a new scope. A retry replaces only that file (or its
-  // archive contents), retaining all successful files from the same upload.
-  const retained=replace?files.filter(f=>fileKey(f)!==fileKey(replace)&&(!replace.unknownCount||f.archive!==replace.name)):[];
-  const repaired=replace&&results.length===1? [mergeRetriedFile(replace,results[0])] : results;
-  const next=[...retained.map(file=>({...file})),...repaired];
-  const seen=new Map<string,string>();
-  for(const f of next){
-   const signature=JSON.stringify(f.sheets.map(s=>s.rows));
-   if(f.sheets.length&&seen.has(signature)){f.status='跳过';f.reason='内容重复，原文件：'+seen.get(signature)+'；重复对象：工作表及记录内容';f.sheets=[];}
-   else if(f.sheets.length)seen.set(signature,f.name);
-  }
-  setFiles(next);setPeriod([]);setDraftInstitution('');
-  setSample(false);
-  if(!replace)setUploadTime(timestamp());
-  setLoading([]);setDraftCategories({});setExpanded(true);setExpandedFiles(next.filter(f=>['失败','部分成功'].includes(f.status)).map(fileKey));
-
- }
- function revalidate(file:Imported){
-  const next=files.map(f=>fileKey(f)===fileKey(file)?validateFile({...f,sheets:f.sheets.map(s=>validateSheet(s.name,draftCategories[fileKey(f)+'|'+s.name]||s.category,s.rows,s.rowNumbers,s.rowFiles))}):f);
-  setFiles(next);setDraftCategories(old=>Object.fromEntries(Object.entries(old).filter(([key])=>!key.startsWith(fileKey(file)+'|'))));setPeriod([]);setDraftInstitution('');
-  setExpandedFiles(next.filter(f=>['失败','部分成功'].includes(f.status)).map(fileKey));
- }
- function begin(){
-  if(!canBegin)return;
-  const run=()=>{
-   saveFiles(files);
-   saveSample(sample);
-   saveUploadTime(uploadTime);
-   setInstitution(draftInstitution);
-   setType('');setFocus('');setPage(1);
-   setImportOpen(false);
-   if(!sample)setRecords(importedCandidates);
-   setConfirmationLog(old=>[...old,{identified:identified.period,confirmed:period,operator,time:timestamp()}]);
-   setConfirmed(period);setStartTime(Date.now());setElapsed(0);setProcessed(0);setPhase(0);setCategory('');setRule('');
-  };
-  if(failedFiles.length)modal.confirm({title:'部分数据可用',content:'缺失文件及受影响类型请查看导入结果。仅核对可用范围？',okText:'先核对可用范围',cancelText:'补传',onOk:run});
-  else run();
- }
  const scoped=records.filter(r=>(!institution||r.institution===institution)&&(!confirmed.length||r.date>=confirmed[0]&&(r.dateEnd||r.date)<=confirmed[1]));
  const matchesType=(r:RecordItem,value:string)=>!value||r.type===value||(['05','17'].includes(value)&&r.type.startsWith(value+'-'));
  const selected=scoped.filter(r=>matchesType(r,type));
@@ -214,14 +68,14 @@ export default function CareReview(){
  const all=tabRows(selected,tab);
  const filtered=all.filter(r=>(!category||r.category===category)&&(!rule||r.rule===rule)).sort((a,b)=>tab==='已处理'?(b.reviewedAt||'').localeCompare(a.reviewedAt||''):b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
  useEffect(()=>{
-  if(phase!==4||!focus)return;
+  if(!showResults||!focus)return;
   const index=filtered.findIndex(r=>r.id===focus);
   if(index<0)return;
   const target=Math.floor(index/pageSize)+1;
   if(page!==target)setPage(target);
   const timer=window.setTimeout(()=>document.querySelector('.care-focused-row')?.scrollIntoView({block:'nearest'}),100);
   return ()=>clearTimeout(timer);
- },[phase,focus,pageSize,tab,type,institution,category,rule,page,setPage]);
+ },[showResults,focus,pageSize,tab,type,institution,category,rule,page,setPage]);
  const stats=[selected.length,...categories.map(c=>selected.filter(r=>pending(r)&&r.category===c).length)];
  const currentPage=Math.min(page,Math.max(1,Math.ceil(filtered.length/pageSize)));
  const compactText=(value:unknown)=><span className="care-cell-text" title={String(value??'—')}>{String(value??'—')}</span>;
@@ -270,119 +124,16 @@ export default function CareReview(){
  const actionWidth=82;
  const reviewTableWidth=[...baseCols,...specific].reduce((sum,col)=>sum+col.width,actionWidth);
  return <div className="profiles-page care-page care-review">
- {contextHolder}
  <ProfilePageHeader parents={parents} title="疑点数据处理" meta={<div className="care-row care-results-scope">
-  {phase===4&&<>
-   <span className="care-review-period">已确认时间段　{confirmed.join(' 至 ')}</span>
+  {showResults&&<>
+   {confirmed.length===2&&<span className="care-review-period">已确认时间段　{confirmed.join(' 至 ')}</span>}
    <label className="care-scope-field">机构<Select value={institution} onChange={v=>{setInstitution(v);setPage(1);setFocus('')}} options={[{value:'',label:'全部机构'},...Array.from(new Set(records.map(r=>r.institution))).map(value=>({value,label:recordInstitution(records.find(r=>r.institution===value)!)}))]}/></label>
   </>}
-  <Button type="primary" icon={<UploadOutlined/>} disabled={running} onClick={openImport}>导入数据</Button>
  </div>}/>
  <div className="profiles-body">
- {phase<0&&<section className="care-panel care-import-empty">点击「导入数据」，上传文件并选择数据时间段，开始核对。</section>}
- <Modal centered className="care-modal care-import-modal" title="导入数据" width={1040}
-  open={importOpen} maskClosable={false} closable={!loading.length} keyboard={!loading.length}
-  onCancel={()=>setImportOpen(false)} onOk={begin} okText="确认" cancelText="取消"
-  cancelButtonProps={{disabled:!!loading.length,autoInsertSpace:false}} okButtonProps={{disabled:!canBegin,autoInsertSpace:false}}
-  footer={(_, {CancelBtn,OkBtn})=><div className="care-spread">
-   <span className="care-muted">{importHint}</span>
-   <Space><CancelBtn/><OkBtn/></Space>
-  </div>}>
- <section className="care-upload">
- <Upload.Dragger multiple accept=".xls,.xlsx,.zip,.rar" showUploadList={false} disabled={running||!!loading.length} beforeUpload={(file,fileList)=>{if(file.uid===fileList[0].uid)void importFiles(fileList);return false;}}>
-  <div className="care-upload-content">
-   <UploadOutlined className="care-upload-icon"/>
-   <strong>将数据文件或压缩包拖至此处</strong>
-   <p className="care-muted">支持多选 Excel（.xls、.xlsx）、ZIP、RAR 文件</p>
-   <Button type="primary" disabled={running||!!loading.length}>导入数据</Button>
-  </div>
- </Upload.Dragger>
- {loading.map(file=><div className="care-upload-progress" key={file.name}><span>{file.name}</span><Progress percent={file.percent} status="active"/></div>)}
- </section>
- <section className="care-panel">
-  <div className="care-section-heading"><h2>本次导入结果</h2><Button size="small" type="link" icon={expanded?<UpOutlined/>:<DownOutlined/>} aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?'收起明细':'展开明细'}</Button></div>
-  <div className="care-metric-strip care-import-metrics">
-   <CareMetric label="导入文件数" value={files.filter(f=>!f.unknownCount).length} unit="个"/>
-   <CareMetric label="成功" value={files.filter(f=>f.status==='成功').length} unit="个" tone="green"/>
-   <CareMetric label="部分成功" value={files.filter(f=>f.status==='部分成功').length} unit="个" tone="amber"/>
-   <CareMetric label="失败" value={files.filter(f=>f.status==='失败').length} unit="个" tone="red"/>
-   <CareMetric label="跳过" value={files.filter(f=>f.status==='跳过').length} unit="个" tone="muted"/>
-   <CareMetric label="导入行数" value={counts(files)} unit="条"/>
-  </div>
-  {files.some(f=>f.unknownCount)&&<p className="care-muted" style={{marginTop:8}}>另有压缩包内部文件数未知</p>}
- {expanded&&<Table<Imported> className="care-table care-file-results" size="small" scroll={{x:failedFiles.length?760:520}}
-  rowKey={fileKey} dataSource={files} pagination={false}
-  columns={[
-   {title:'文件名',dataIndex:'name',render:(_,f)=>
-    <Button type="link" disabled={!f.sheets.length} onClick={()=>setPreview({file:fileKey(f),sheet:f.sheets[0]})}>
-     {fileKey(f)}
-    </Button>},
-   {title:'导入状态',dataIndex:'status',width:110,render:v=><Tag color={v==='成功'?'green':v==='失败'?'red':'orange'}>{v}</Tag>},
-   {title:'导入行数',width:110,align:'right',render:(_,f)=>counts([f])},
-   {title:'失败行数',width:110,align:'right',render:(_,f)=>failedRows(f)},
-   {title:'原因',dataIndex:'reason',hidden:!files.some(f=>f.reason),width:'26%',render:v=>v||'—'},
-   {title:'操作',width:90,hidden:!failedFiles.length,render:(_,f)=>f.status==='成功'||f.status==='跳过'?null:
-    <Upload disabled={!!loading.length} showUploadList={false} accept=".xls,.xlsx,.zip,.rar"
-     beforeUpload={file=>{void importFiles([file],f);return false}}>
-     <Button type="link">重新上传</Button>
-    </Upload>}
-  ]}
-  expandable={{
-   rowExpandable:f=>f.sheets.length>0,
-   expandedRowKeys:expandedFiles,
-   onExpandedRowsChange:keys=>setExpandedFiles(keys.map(String)),
-   expandedRowRender:f=>{
-    const hasCandidates=f.sheets.some(s=>s.periodCandidates?.length);
-    const hasErrors=f.sheets.some(s=>s.errors.length);
-    return <Table className="care-table" size="small" rowKey="name" pagination={false} dataSource={f.sheets}
-     scroll={{x:920+(hasCandidates?120:0)+(hasErrors?180:0)}}
-     columns={[
-      {title:'工作表',dataIndex:'name',fixed:'left',width:184,render:(v,s)=>
-       <Button type="link" onClick={()=>setPreview({file:fileKey(f),sheet:s})}>{v}</Button>},
-      {title:'类别',dataIndex:'category',width:116,render:(v,s)=><Select value={draftCategories[fileKey(f)+'|'+s.name]||v} disabled={!!loading.length} options={['疑点数据','基础数据','规则数据','待指定'].map(value=>({value}))} onChange={value=>setDraftCategories(old=>({...old,[fileKey(f)+'|'+s.name]:value}))}/>},
-      {title:'日期字段',dataIndex:'dateField',render:v=>v||'—'},
-      {title:'所属期候选',hidden:!hasCandidates,width:120,render:(_,s)=>
-       (s.periodCandidates||[]).map(p=>p.join(' 至 ')).join('；')||'—'},
-      {title:'最早日期',width:104,render:(_,s)=>s.dates[0]||'—'},
-      {title:'最晚日期',width:104,render:(_,s)=>s.dates.at(-1)||'—'},
-      {title:'范围外记录数',width:96,align:'right',render:(_,s)=>
-       period.length===2?s.dates.filter(d=>d<period[0]||d>period[1]).length:'—'},
-      {title:'导入行数',width:72,align:'right',render:(_,s)=>s.validRows.length},
-      {title:'失败行数',width:72,align:'right',render:(_,s)=>s.rows.length-s.validRows.length},
-      {title:'原因',hidden:!hasErrors,width:180,render:(_,s)=>s.errors.map(e=>'第'+e.row+'行 '+e.column+'：'+e.reason).join('；')||'—'},
-      {title:'操作',width:80,render:()=>
-       <Button type="link" disabled={!!loading.length} onClick={()=>revalidate(f)}>重新校验</Button>}
-     ]}/>;
-   }
-  }}/>}
- </section>
- <section className="care-panel care-period-panel">
-  <div className="care-section-heading">
-   <h2>确认数据范围</h2>
-   {uploadTime!=='—'&&<span className="care-muted">上传时间：{uploadTime}</span>}
-  </div>
-  <div className="care-period-controls">
-   <div>
-    <div className="care-period-label">
-     <label htmlFor="care-period-start">数据时间段 <span className="care-required">*</span></label>
-     {identified.period.length===2&&
-      <Button type="link" size="small" disabled={!!loading.length} onClick={()=>setPeriod(identified.period)}>使用识别时间段</Button>
-     }
-    </div>
-    <DatePicker.RangePicker id={{start:'care-period-start',end:'care-period-end'}} allowClear value={period.length?[dayjs(period[0]),dayjs(period[1])]:null}
-     disabled={!!loading.length} onChange={(_,v)=>setPeriod(v[0]&&v[1]?[v[0],v[1]]:[])}/>
-   </div>
-   <label>机构
-    <Select value={draftInstitution} disabled={!!loading.length}
-     onChange={setDraftInstitution} options={[{value:'',label:'全部机构'},...Array.from(institutions,([value,label])=>({value,label}))]}/>
-   </label>
-  </div>
-  {Object.keys(draftCategories).length>0&&<Alert style={{marginTop:12}} type="warning" message="文件类别已修改，请重新校验"/>}{!usable&&!sample&&<Alert style={{marginTop:12}} type="warning" message="无可核对的业务记录，请修正导入错误或补传疑点数据及基础数据"/>}{failedFiles.length>0&&<Alert style={{marginTop:12}} type="warning" message={usable?'部分数据可用':'缺少可用数据'} description={'缺失文件：'+failedFiles.map(f=>f.name).join('、')+'；受影响类型：'+failedFiles.flatMap(f=>f.sheets.map(s=>s.category)).join('、')+'；可核对范围：'+files.filter(f=>f.status==='成功').map(f=>f.name).join('、')}/>}{identified.basis==='期间冲突'&&<Alert style={{marginTop:12}} type="warning" message="期间冲突，请选择实际核对范围" description={identified.candidates.map(p=>p.join(' 至 ')).join('；')}/>}{identified.basis==='无法识别'&&<Alert type="warning" style={{marginTop:12}} message="无法识别数据时间段，请手工填写并修正无法归期的记录"/>}
- </section>
- </Modal>
- {running&&<section className="care-panel care-progress-panel"><div className="care-section-heading"><h2>智能体核对进度</h2></div><p className="care-muted">数据时间段：{confirmed.join(' 至 ')}</p><Steps size="small" current={phase} items={['读取规则库','关联基础数据','逐表核对','汇总结果'].map(title=>({title}))}/>
- <div className="care-progress-info">{phase===0?<p>读取规则库：{files.filter(f=>f.sheets.some(s=>s.category==='规则数据')).map(f=>f.name).join('、')||'未导入规则库'}。{sample?'排除规则 '+rules.length+' 条':'实际适用版本及匹配规则数待核验'}</p>:phase===1?<p>关联基础表：{files.flatMap(f=>f.sheets.filter(s=>s.category==='基础数据').map(s=>s.name)).join('、')||'缺少基础数据'}。已关联记录数 {records.filter(r=>sample?r.comparison?.length:r.supplement).length}{!sample&&'；缺失规则版本及核验依据'}</p>:phase===2?<><p>当前疑点类型及工作表：{workSheets[Math.min(processed,totalTables-1)]?.file||'—'} / {workSheets[Math.min(processed,totalTables-1)]?.sheet.name||'—'}</p><p>已完成表数 {processed} / {totalTables}　当前表处理行数 {processed===totalTables?workSheets.at(-1)?.sheet.validRows.length||0:0} / {workSheets[Math.min(processed,totalTables-1)]?.sheet.validRows.length||0}</p><Progress percent={processed===totalTables?100:0}/></>:<p>汇总结果：合并重复标识，生成缺失依据提示。</p>}</div><span className="care-muted">已用时间 {elapsed} 秒</span></section>}
- {phase===4&&<>
+ {running&&<section className="care-panel care-progress-panel"><div className="care-section-heading"><h2>智能体核对进度</h2></div>{confirmed.length===2&&<p className="care-muted">数据时间段：{confirmed.join(' 至 ')}</p>}<Steps size="small" current={phase} items={['加载内置规则','关联基础数据','逐表核对','汇总结果'].map(title=>({title}))}/>
+ <div className="care-progress-info">{phase===0?<p>已加载内置排除规则 {rules.length} 条</p>:phase===1?<p>关联基础表：{files.flatMap(f=>f.sheets.filter(s=>s.category==='基础数据').map(s=>s.name)).join('、')||'缺少基础数据'}。已关联记录数 {records.filter(r=>sample?r.comparison?.length:r.supplement).length}</p>:phase===2?<><p>当前疑点类型及工作表：{workSheets[Math.min(processed,totalTables-1)]?.file||'—'} / {workSheets[Math.min(processed,totalTables-1)]?.sheet.name||'—'}</p><p>已完成表数 {processed} / {totalTables}　当前表处理行数 {processed===totalTables?workSheets.at(-1)?.sheet.validRows.length||0:0} / {workSheets[Math.min(processed,totalTables-1)]?.sheet.validRows.length||0}</p><Progress percent={processed===totalTables?100:0}/></>:<p>汇总结果：合并重复标识，生成缺失依据提示。</p>}</div><span className="care-muted">已用时间 {elapsed} 秒</span></section>}
+ {showResults&&<>
  <div className="care-grid">
  {['疑点数据总量',...categories].map((label,i)=><CareMetric key={label} label={label} value={stats[i]} unit="条" tone={i===0?undefined:i===1?'amber':i===2?'blue':'amber'} selected={i===0?tab==='疑点数据':tab==='待处理'&&category===label} onClick={()=>{setTab(i?'待处理':'疑点数据');setCategory(i?label:'');setRule('');setPage(1);setFocus('')}}/>)}
  </div>
@@ -416,7 +167,7 @@ export default function CareReview(){
    </div>
   </section>
  </>}
- </div><Modal centered className="care-modal" open={!!preview} title={preview?.file} onCancel={()=>setPreview(undefined)} footer={null} width={900}>{preview&&<div className="care-row" style={{marginBottom:12}}><span>工作表</span><Select style={{minWidth:220}} value={preview.sheet.name} onChange={name=>{const sheet=files.find(f=>fileKey(f)===preview.file)?.sheets.find(s=>s.name===name);if(sheet)setPreview({...preview,sheet})}} options={files.find(f=>fileKey(f)===preview.file)?.sheets.map(s=>({value:s.name}))}/><Tag>识别类别：{preview.sheet.category}</Tag></div>}<Table className="care-table" size="small" rowKey={(_,i)=>String(i)} dataSource={preview?.sheet.rows||[]} columns={cols(Object.keys(preview?.sheet.rows[0]||{}))} scroll={{x:'max-content'}} pagination={{pageSize:10,simple:true,showSizeChanger:false}}/></Modal></div>;
+ </div></div>;
 }
 function ValueBars({values,threshold}:{values:[string,number][];threshold:number}){
  const max=Math.max(threshold,...values.map(v=>v[1]));

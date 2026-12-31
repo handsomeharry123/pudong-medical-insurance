@@ -8,7 +8,7 @@ export type Sheet={
  name:string;category:string;rows:Row[];rowNumbers:number[];dateField:string;dates:string[];rowFiles?:string[];
  period?:[string,string];periodCandidates:[string,string][];errors:RowError[];validRows:Row[];validIndexes:number[];
 };
-export type Imported={name:string;status:string;reason:string;sheets:Sheet[];unknownCount?:boolean;archive?:string};
+export type Imported={name:string;rulesOnly?:boolean;status:string;reason:string;sheets:Sheet[];unknownCount?:boolean;archive?:string};
 
 const dateFields=['业务日期','服务日期','实际服务日期','结算日期','评估日期','签到日期','实际签到日期','业务发生日期','发生日期','服务日','结算日','评估日'];
 const periodFields=['所属期','统计期间','统计期'];
@@ -38,9 +38,10 @@ function parsePeriod(value:unknown):[string,string]|undefined{
 }
 const fieldsFor=(rows:Row[])=>Array.from(new Set(rows.flatMap(row=>Object.keys(row))));
 export const rowType=(row:Row,sheetName:string)=>matchType(row['疑点类型编号']||row['市级原编号']||row['二级疑点类型']||row['疑点类型']||sheetName);
+export const importCategories=['疑点数据','基础数据','待指定'];
 export function classifySheet(file:string,name:string,rows:Row[]):string{
  const fields=fieldsFor(rows);
- if(fields.includes('规则编号')&&fields.some(f=>/条件|规则/.test(f))||/规则库|排除规则/.test(file+name))return '规则数据';
+ if(fields.includes('规则编号')&&fields.some(f=>/条件|规则/.test(f))||/规则库|排除规则/.test(file.split('/').pop()||'')||/规则库|排除规则/.test(name))return '规则数据';
  if(fields.some(f=>['疑点类型','疑点类型编号','市级原编号','二级疑点类型'].includes(f))||/疑点数据|市级疑点|疑点表/.test(file+name)||matchType(name))return '疑点数据';
  if(fields.some(f=>['任务号','服务流水','签到记录编号','服务确认单号','评估编号','住院流水','护理记录编号'].includes(f))||/护理服务签到表|服务确认单|服务结算表|机构人员档案|评估记录/.test(file+name))return '基础数据';
  return '待指定';
@@ -49,7 +50,7 @@ export function validateSheet(name:string,category:string,rows:Row[],rowNumbers=
  const fields=fieldsFor(rows);
  const dateField=dateFields.find(f=>fields.includes(f))||'';
  const periodField=periodFields.find(f=>fields.includes(f));
- const periods=category==='规则数据'||!periodField?[]:rows.map(r=>parsePeriod(r[periodField])).filter((v):v is [string,string]=>!!v);
+ const periods=!periodField?[]:rows.map(r=>parsePeriod(r[periodField])).filter((v):v is [string,string]=>!!v);
  const distinct=Array.from(new Set(periods.map(p=>p.join('|'))));
  const period=distinct.length===1?periods[0]:undefined;
  const periodCandidates=distinct.map(value=>value.split('|') as [string,string]);
@@ -62,10 +63,9 @@ export function validateSheet(name:string,category:string,rows:Row[],rowNumbers=
    if(!rowType(row,name))errors.push({row:rowNumbers[i],column:'疑点类型',reason:'无法识别文档规定的疑点类型'});
    if(!validDate(row[dateField])&&!parsePeriod(periodField?row[periodField]:undefined)&&!period)errors.push({row:rowNumbers[i],column:dateField||'业务日期/所属期',reason:'无法归期，请修正日期或所属期'});
   }
-  if(category==='规则数据'&&!stringValue(row['规则编号']))errors.push({row:rowNumbers[i],column:'规则编号',reason:'缺少规则编号'});
   if(errors.length===before)validIndexes.push(i);
  });
- const dates=category==='规则数据'?[]:rows.map(row=>validDate(row[dateField])).filter(Boolean).sort();
+ const dates=rows.map(row=>validDate(row[dateField])).filter(Boolean).sort();
  return {name,category,rows,rowNumbers,rowFiles,dateField:dateField||periodField||'',dates,period,periodCandidates,errors,validIndexes,validRows:validIndexes.map(i=>rows[i])};
 }
 export function validateFile(file:Imported):Imported{
@@ -87,8 +87,11 @@ export function parseWorkbook(name:string,bytes:ArrayBuffer|Uint8Array):Imported
     for(const [field,value] of Object.entries(typedRows[i]||{}))if(value instanceof Date)rows[i][field]=dayjs(value).format(/时间|时点/.test(field)?'YYYY-MM-DD HH:mm:ss':'YYYY-MM-DD');
    }
    const rowNumbers=rows.map((row,i)=>Number((row as Row & {__rowNum__?:number}).__rowNum__??i+1)+1);
-   return validateSheet(sheetName,classifySheet(name,sheetName,rows),rows,rowNumbers);
-  });
+   const category=classifySheet(name,sheetName,rows);
+   if(category==='规则数据')return;
+   return validateSheet(sheetName,category,rows,rowNumbers);
+  }).filter((sheet):sheet is Sheet=>!!sheet);
+  if(!sheets.length&&book.SheetNames.length)return {name,sheets:[],status:'跳过',rulesOnly:true,reason:'系统使用内置规则'};
   return validateFile({name,sheets,status:'失败',reason:'无可导入工作表'});
  }catch{return {name,sheets:[],status:'失败',reason:'无法读取文件或工作表'};}
 }

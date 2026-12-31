@@ -3,6 +3,7 @@ import { ModulePlaceholder, platformModules } from './layouts/PlatformNavigation
 import InstitutionProfiles from './pages/analysis/InstitutionProfiles';
 import InstitutionDetail from './pages/analysis/InstitutionDetail';
 import CheckProfile from './pages/analysis/CheckProfile';
+import CareImports, { NewImport } from './pages/care/CareImports';
 import CareReview, { CareDetail } from './pages/care/CareReview';
 import CareSupervision from './pages/care/supervision/CareSupervision';
 import CareWarning from './pages/care/CareWarning';
@@ -29,6 +30,8 @@ const router = createBrowserRouter([
       { path: 'modules/analysis/institution-profiles/:code', element: <InstitutionDetail /> },
       { path: 'modules/analysis/institution-profiles/:code/checks/:batch', element: <CheckProfile /> },
       { path: 'modules/care', element: <Navigate to="/app/modules/care/review" replace /> },
+      { path: 'modules/care/imports', element: <CareTheme><CareImports /></CareTheme> },
+      { path: 'modules/care/imports/new', element: <CareTheme><NewImport /></CareTheme> },
       { path: 'modules/care/review', element: <CareTheme><CareReview /></CareTheme> },
       { path: 'modules/care/review/:id', element: <CareTheme><CareDetail /></CareTheme> },
       { path: 'modules/care/institutions/:code?/:worker?', element: <CareTheme><CareSupervision /></CareTheme> },

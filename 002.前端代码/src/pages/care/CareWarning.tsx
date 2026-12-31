@@ -1,12 +1,13 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useAuth} from '../../hooks/useAuth';
-import {Alert,Button,Checkbox,DatePicker,Descriptions,Input,Modal,Pagination,Select,Space,Table,Tabs,Tag,Tooltip,message} from 'antd';
+import {Alert,Button,Checkbox,ConfigProvider,DatePicker,Descriptions,Input,Modal,Pagination,Select,Space,Table,Tabs,Tag,message} from 'antd';
 import dayjs from 'dayjs';
-import {BankOutlined,DownOutlined,InfoCircleOutlined,UpOutlined} from '@ant-design/icons';
+import {BankOutlined,SearchOutlined,DownOutlined,UpOutlined} from '@ant-design/icons';
+import InstitutionGroups from './InstitutionGroups';
 import {CareMetric} from './CareUI';
 import ProfilePageHeader from '../analysis/ProfilePageHeader';
 import * as XLSX from 'xlsx';
-import {CARE,groups,warningInstitutions as institutions,historicalRecords,initialRecords,restoreSampleInstitution,primaryType,secondaryType,recordInstitution,RecordItem} from './model';
+import {CARE,groups,warningInstitutions as institutions,historicalRecords,initialRecords,sampleInstitutionCode,restoreSampleInstitution,primaryType,secondaryType,recordInstitution,RecordItem} from './model';
 import {useStored} from './useStored';
 import './care.css';
 import '../analysis/profiles.css';
@@ -125,19 +126,35 @@ export default function CareWarning(){
   if(!sample)return storedBatches;
   const list=storedBatches.some(b=>b.id===progressExample.id)?storedBatches:[progressExample,...storedBatches];
   // Earlier sessions saved institution names inside mail snapshots and attachments.
-  const rename=(text:string)=>text.replace(/浦东示例护理机构/g,'浦东护理机构');
+  const rename=(text:string)=>text.replace(/浦东(?:示例)?护理机构(\d{3})/g,(name,id)=>institutions[Number(id)-1]?.name??name);
   const updateMailText=(mail:Pick<Mail,'subject'|'body'|'records'>)=>({
    subject:rename(mail.subject),body:rename(mail.body),
-   records:mail.records.map(r=>({...r,institutionLabel:r.institutionLabel&&rename(r.institutionLabel)}))
+   records:mail.records.map(r=>({
+    ...restoreSampleInstitution(r),
+    id:r.id.replace(r.institution,sampleInstitutionCode(r.institution))
+   }))
   });
   return list.map(batch=>({...batch,mails:batch.mails.map(m=>({
-   ...m,...updateMailText(m),name:rename(m.name),
+   ...m,...updateMailText(m),code:sampleInstitutionCode(m.code),name:rename(m.name),
    previousVersions:m.previousVersions?.map(v=>({...v,...updateMailText(v)})),
    failureReason:m.failureReason?.replace('文档示例未提供退信原因','退信原因未提供'),
    logs:m.logs.map(line=>line.replace(/^文档2\.[15]示例：/,'').replace('（演示状态）','').replace('提交演示批次','提交本地批次'))
   }))}));
  },[sample,storedBatches]);
- const [filter,setFilter]=useStored<Filter>('warning-filter-'+(sample?'dec20':scope),defaultFilter);
+ const [savedFilter,setFilter]=useStored<Filter>('warning-filter-'+(sample?'dec20':scope),defaultFilter);
+ const filter=useMemo(()=>{
+  if(!sample)return savedFilter;
+  const codes=savedFilter.codes.map(sampleInstitutionCode);
+  const wasAll=codes.length===50&&savedFilter.codes.some((code,i)=>code!==codes[i])
+   &&institutions.slice(0,50).every(i=>codes.includes(i.code));
+  const people=savedFilter.people.map(key=>{
+   if(!key.includes('|'))return key;
+   const [code,id]=key.split('|');
+   return sampleInstitutionCode(code)+'|'+id;
+  });
+  return {...savedFilter,codes:wasAll?initialFilter.codes:codes,people};
+ },[sample,savedFilter]);
+ const [draft,setDraft]=useState(filter);
  const [tab,setTab]=useStored('warning-tab-'+scope,'机构发送清单');
  const listRef=useRef<HTMLElement>(null);
  const lastTab=useRef(tab);
@@ -151,9 +168,20 @@ export default function CareWarning(){
 
  const [selection,setSelection]=useState(false),[chosen,setChosen]=useState<string[]>([]);
  const [search,setSearch]=useState(''),[selectedSearch,setSelectedSearch]=useState(''),[paste,setPaste]=useState('');
+ const searchResults=roster.filter(x=>(x.code+x.name).includes(search));
+ const chosenCodes=new Set(chosen);
+ const selectedResultCount=searchResults.filter(x=>chosenCodes.has(x.code)).length;
+ function toggleSearchResults(checked:boolean){
+  setChosen(old=>{
+   const codes=new Set(old);
+   for(const {code} of searchResults){
+    if(checked) codes.add(code);
+    else codes.delete(code);
+   }
+   return Array.from(codes);
+  });
+ }
  const [matches,setMatches]=useState(''),[sameNameChoices,setSameNameChoices]=useState<Institution[][]>([]);
- const [groupsSaved,setGroupsSaved]=useStored<{name:string;codes:string[]}[]>(sample?'registry-institution-groups':'actual-institution-groups',[]);
- const [groupName,setGroupName]=useState('');
  const [chart,setChart]=useState('');
  const [preview,setPreview]=useState<Mail[]>([]),[mailIndex,setMailIndex]=useState(0),[batchConfirm,setBatchConfirm]=useState(false),[attachmentOpen,setAttachmentOpen]=useState(true),[attachmentPage,setAttachmentPage]=useState(1);
  const mailContent=useRef<HTMLDivElement>(null);
@@ -193,19 +221,25 @@ export default function CareWarning(){
  const waitingCount=new Set(filtered.filter(r=>!submitted.has(r.id)&&ready(r)).map(r=>r.institution)).size;
  const selectedCount=selected.reduce((n,r)=>n+r.unsent.length,0);
  const matchedInstitutions=new Set(filtered.map(r=>r.institution)).size;
- const receivedInstitutions=new Set(filtered.filter(r=>batches.some(b=>b.mails.some(m=>m.status==='服务器已接收'&&m.records.some(x=>x.id===r.id)))).map(r=>r.institution)).size;
  const currentPage=Math.min(page,Math.max(1,Math.ceil(rows.length/10)));
 
  const batch=batches.find(b=>b.id===activeBatch)||batches[0];
  const failures=batch?.mails.filter(canRetry)??[];
- const update=(value:Partial<Filter>)=>{setFilter(old=>({...old,...value}));setChecked([]);setChart('');setPage(1);};
+ const updateDraft=(value:Partial<Filter>)=>setDraft(old=>({...old,...value}));
+ function applyFilter(next:Filter){
+  setFilter(next);
+  setChecked([]);
+  setChart('');
+  setPage(1);
+  lastTab.current='机构发送清单';
+  setTab('机构发送清单');
+ }
  const previewMails=(mails:Mail[],confirm:boolean,isSnapshot=false,index=0)=>{
   setPreview(mails);
   setBatchConfirm(confirm);
   setSnapshot(isSnapshot);
   switchMail(index);
  };
- const sampleNote='示例机构、护理人员和疑点均为模拟数据。确认发送仅在本地生成演示批次。';
  const forRow=(r:typeof rows[number])=>mailFor(lookup(r.code)||{code:r.code,name:r.name,email:r.email,contact:'待提供'},r.unsent.length?r.unsent:r.records,period,dayjs().format('YYYY-MM-DD'),sample);
  const send=()=>{
   if(!batchConfirm||!preview.length)return;
@@ -250,9 +284,9 @@ export default function CareWarning(){
  const personOptions=Array.from(new Map(confirmed.filter(r=>personKey(r)).map(r=>[personKey(r),{value:personKey(r),label:r.personId+' '+r.person+'（'+displayName(r.institution)+'）'}])).values());
  const setPeople=(values:string[])=>{
   const resolved=values.flatMap(v=>personOptions.some(o=>o.value===v)?[v]:personOptions.filter(o=>o.value.endsWith('|'+v)).map(o=>o.value));
-  const unknown=values.filter(v=>!personOptions.some(o=>o.value===v||o.value.endsWith('|'+v)));
+  const unknown=values.filter(v=>!v.startsWith('未匹配:')&&!personOptions.some(o=>o.value===v||o.value.endsWith('|'+v)));
   if(unknown.length)message.info('未匹配人员编号：'+unknown.join('、'));
-  update({people:Array.from(new Set([...resolved,...unknown.map(v=>'未匹配:'+v)]))});
+  updateDraft({people:Array.from(new Set([...resolved,...values.filter(v=>v.startsWith('未匹配:')),...unknown.map(v=>'未匹配:'+v)]))});
  };
  const typeOptions=[{label:'全部疑点类型',value:''},...groups.map(g=>({label:g,options:[{label:g,value:g},...Array.from(new Map(confirmed.filter(r=>primaryType(r)===g).map(r=>[r.type,{label:secondaryType(r),value:r.type}])).values())]}))];
  const originalBatch=(r:typeof rows[number])=>batches.find(b=>b.mails.some(m=>m.records.some(x=>r.records.some(y=>y.id===x.id))));
@@ -273,22 +307,24 @@ export default function CareWarning(){
   }}>预览邮件</Button>}
  ];
  return <div className="profiles-page care-page care-warning">
- <ProfilePageHeader parents={[{title:'长护险监管',to:CARE}]} title="长护险一键预警" meta={<><Tooltip trigger={['hover','focus']} title={sample?sampleNote:'实际导入数据，当前邮件流程用于前端演示'}><span className="care-mode" tabIndex={0}><InfoCircleOutlined/>{sample?'文档示例 · 模拟明细':'实际导入数据 · 邮件流程演示'}</span></Tooltip><span>数据更新时间：{confirmed.map(r=>r.reviewedAt||'').sort().at(-1)||'—'}</span></>}/>
+ <ProfilePageHeader parents={[{title:'长护险监管',to:CARE}]} title="长护险一键预警"/>
  <div className="profiles-body">
- <section className="care-panel care-filter-panel">
-  <div className="care-fields">
-   <label>统计期间<DatePicker.RangePicker separator="至" allowClear={false} value={filter.period.length?[dayjs(filter.period[0]),dayjs(filter.period[1])]:null} onChange={(_,v)=>update({period:v[0]&&v[1]?v:[]})}/></label>
-   <label>护理机构（多选）<Button className="care-institution-picker" aria-label={'已选 '+filter.codes.length+' 家，管理护理机构'} onClick={()=>{setChosen(filter.codes);setSelection(true)}}><span>已选 {filter.codes.length} 家　管理</span><span><DownOutlined/></span></Button></label>
-   <label>护理人员编号<Select mode="tags" maxTagCount="responsive" tokenSeparators={[',',' ','\n']} value={filter.people} options={personOptions} onChange={setPeople} placeholder="输入或粘贴编号"/></label>
-   <label>护理人员姓名<Select mode="multiple" showSearch maxTagCount="responsive" optionFilterProp="label" value={filter.people} options={personOptions} onChange={people=>update({people})} placeholder="输入姓名或多选"/></label>
-   <label>疑点类型<Select value={filter.type} onChange={type=>update({type})} options={typeOptions}/></label>
-   <div className="care-filter-actions"><Button onClick={()=>update(defaultFilter)}>重置</Button><Button type="primary" onClick={()=>{setTab('机构发送清单');setChecked(sample?firstPage:[]);setPage(1);scrollToList();message.success('机构发送清单已生成')}}>生成清单</Button></div>
-  </div>
- </section>
+ <ConfigProvider theme={{token:{fontSize:14}}}>
+ <form className="profile-filters warning-filters" onSubmit={e=>{e.preventDefault();applyFilter(draft)}}>
+   <label>统计期间<DatePicker.RangePicker separator="至" placeholder={['开始日期','结束日期']} value={draft.period.length?[dayjs(draft.period[0]),dayjs(draft.period[1])]:null} onChange={(_,v)=>updateDraft({period:v[0]&&v[1]?v:[]})}/></label>
+   <label>护理机构（多选）<Button className="care-institution-picker" aria-label={'已选 '+draft.codes.length+' 家，管理护理机构'} onClick={()=>{setChosen(draft.codes);setSelection(true)}}><span>已选 {draft.codes.length} 家</span><DownOutlined/></Button></label>
+   <label>护理人员编号<Select allowClear mode="tags" maxTagCount="responsive" tokenSeparators={[',',' ','\n']} value={draft.people} options={personOptions} onChange={setPeople} placeholder="输入或粘贴"/></label>
+   <label>护理人员姓名<Select allowClear mode="multiple" showSearch maxTagCount="responsive" optionFilterProp="label" value={draft.people} options={personOptions} onChange={people=>updateDraft({people})} placeholder="输入或多选"/></label>
+   <label>疑点类型<Select value={draft.type} onChange={type=>updateDraft({type})} options={typeOptions}/></label>
+   <div className="profile-filter-actions">
+    <Button aria-label="重置" onClick={()=>{setDraft(defaultFilter);applyFilter(defaultFilter)}}>重置</Button>
+    <Button aria-label="查询" type="primary" htmlType="submit" icon={<SearchOutlined/>}>查询</Button>
+   </div>
+ </form>
+ </ConfigProvider>
  <section className="care-panel care-overview">
   <div className="care-section-heading">
    <h2>本次预警概况</h2>
-   <span>筛选 {filter.codes.length} 家　·　{filter.codes.length-matchedInstitutions} 家无匹配记录，{matchedInstitutions} 家有确认疑点　｜　收件服务器已接收 {receivedInstitutions} 家，待发送 {waitingCount} 家</span>
   </div>
   {!sample&&filtered.some(r=>!ready(r))&&<Alert style={{marginBottom:12}} type="warning" message="部分确认疑点缺少一级类型、人员编号、发生时间或收件邮箱，待补充后方可生成对应邮件。"/>}
   {filtered.some(r=>!primaryType(r))&&<Alert style={{marginBottom:12}} type="warning" message="存在未确认一级分类的疑点，待明确类别后纳入对应邮件。"/>}
@@ -300,26 +336,24 @@ export default function CareWarning(){
   </div>
   <div className="care-two care-charts">
    <div className="care-chart-panel">
-    <h3>疑点类型分布<small>按主要疑点类型统计 · 共 {chartGroup.length} 类</small></h3>
+    <h3>疑点类型分布</h3>
     {!chartGroup.length&&<p className="care-muted">暂无匹配疑点</p>}
     {chartGroup.map(x=><button type="button" key={x.name} aria-pressed={chart===x.name} className={'care-chart-row '+(chart===x.name?'selected':'')} onClick={()=>{setChart(chart===x.name?'':x.name);setChecked([]);setPage(1);setTab('机构发送清单')}}><span>{x.name}</span><span className="care-bar"><span style={{width:x.count/Math.max(1,...chartGroup.map(x=>x.count))*100+'%'}}/></span><span>{x.count} 条</span></button>)}
    </div>
    <div className="care-chart-panel">
-    <h3>疑点记录较多的护理机构<small>按疑点记录数排序 · 前 {rank.length} 家</small></h3>
+    <h3>疑点记录较多的护理机构</h3>
     {rank.map(x=><button type="button" key={x.code} aria-pressed={chart===x.code} className={'care-chart-row '+(chart===x.code?'selected':'')} onClick={()=>{setChart(chart===x.code?'':x.code);setChecked([]);setPage(1);setTab('机构发送清单')}}><span>{displayName(x.code)}</span><span className="care-bar"><span style={{width:x.count/Math.max(1,...rank.map(x=>x.count))*100+'%'}}/></span><span>{x.count} 条</span></button>)}
     {!rank.length&&<p className="care-muted">暂无符合筛选条件的护理机构</p>}
    </div>
   </div>
   {chart&&<div className="care-chart-filter" style={{marginTop:12}}><span>当前筛选</span><Tag color="blue">{chartGroup.some(x=>x.name===chart)?chart:displayName(chart)}</Tag><Button type="link" onClick={()=>{setChart('');setChecked([]);setPage(1)}}>取消选择</Button></div>}
  </section>
- <section ref={listRef} className={'care-panel care-list-panel'+(tab==='机构发送进度'?' care-delivery-panel':'')}>
+ <section ref={listRef} className="care-panel care-list-panel">
   <Tabs activeKey={tab} onChange={setTab} items={['机构发送清单','机构发送进度','历史发送记录'].map(key=>({key,label:key}))}/>
   <div className="care-list-content">
    {tab==='机构发送清单'&&<>
     <div className="warning-summary">
-     <b aria-live="polite">已选 {selected.length} 家机构　·　{selectedCount} 条疑点</b>
-     <span>确认后生成 {selected.length?1:0} 个批次、{selected.length} 封独立邮件</span>
-     <Button type="link" disabled={!selected.length} onClick={()=>previewMails(selected.map(forRow),false)}>预览智能体生成的邮件</Button>
+     <span className="care-muted" aria-live="polite">已选 {selected.length} 家机构 · {selectedCount} 条疑点</span>
      <Button type="link" disabled={!available.length} onClick={()=>setChecked(allSelected?[]:available.map(r=>r.code))}>{allSelected?'取消跨页全选':'跨页全选可发机构'}（{available.length} 家）</Button>
     </div>
     <Table className="care-table warning-table" rowKey="code" dataSource={rows} columns={columns}
@@ -332,7 +366,10 @@ export default function CareWarning(){
       setPage(n);
       listRef.current?.scrollIntoView({block:'start'});
      }} showSizeChanger={false}/>
-     <Button type="primary" disabled={!selected.length} onClick={()=>previewMails(selected.map(forRow),true)}>确认发送{selected.length}封邮件</Button>
+     <Space>
+      <Button disabled={!selected.length} onClick={()=>previewMails(selected.map(forRow),false)}>预览邮件</Button>
+      <Button type="primary" disabled={!selected.length} onClick={()=>previewMails(selected.map(forRow),true)}>确认发送{selected.length}封邮件</Button>
+     </Space>
     </footer>
    </>}
    {tab==='机构发送进度'&&!batch&&<Alert type="info" message="暂无发送批次"/>}
@@ -393,7 +430,21 @@ export default function CareWarning(){
     <div className="care-list-return"><Button onClick={()=>setTab('机构发送清单')}>返回清单</Button></div>
    </>}
  </div></section></div>
- <Modal centered className="care-modal" title="选择护理机构" open={selection} width={1000} onCancel={()=>setSelection(false)} onOk={()=>{update({codes:chosen});setSelection(false)}} okText="应用筛选" cancelText="取消"><div className="care-two"><div className="care-dialog-panel"><Tabs items={[{key:'search',label:'搜索勾选',children:<><Input.Search placeholder="机构代码或名称" value={search} onChange={e=>setSearch(e.target.value)}/><div className="care-selection">{roster.filter(x=>(x.code+x.name).includes(search)).map(x=><Checkbox key={x.code} checked={chosen.includes(x.code)} onChange={e=>setChosen(old=>e.target.checked?[...old,x.code]:old.filter(c=>c!==x.code))}>{x.code}　{x.name}</Checkbox>)}</div></>},{key:'paste',label:'批量粘贴',children:<><Input.TextArea rows={7} value={paste} onChange={e=>setPaste(e.target.value)} placeholder="粘贴机构代码或机构全称，每行一家"/><p>输入行数：{paste.split(/\n/).filter(x=>x.trim()).length}</p><Space><Button type="primary" onClick={()=>{const list=paste.split(/\n/).map(x=>x.trim()).filter(Boolean);const uniqueInput=Array.from(new Set(list));const resolved=uniqueInput.map(x=>{const code=roster.find(i=>i.code===x);return code?[code]:roster.filter(i=>i.name===x)});const found=resolved.filter(x=>x.length===1).map(x=>x[0].code);const unique=Array.from(new Set(found));const ambiguous=resolved.filter(x=>x.length>1);setSameNameChoices(ambiguous);setChosen(old=>Array.from(new Set([...old,...unique])));setMatches('已匹配 '+unique.length+'，重复 '+(list.length-uniqueInput.length+found.length-unique.length)+'，同名待选 '+ambiguous.length+'，未匹配 '+resolved.filter(x=>!x.length).length);}}>重新匹配</Button><Button onClick={()=>{setPaste('');setMatches('');setSameNameChoices([])}}>清空输入</Button></Space><p>{matches}</p>{sameNameChoices.map((items,i)=><div key={i}><span>同名待选：</span>{items.map(x=><Checkbox key={x.code} checked={chosen.includes(x.code)} onChange={e=>setChosen(old=>e.target.checked?Array.from(new Set([...old,x.code])):old.filter(c=>c!==x.code))}>{x.code} {x.name}</Checkbox>)}</div>)}</>},{key:'group',label:'常用机构组',children:<>{groupsSaved.map(g=><Button key={g.name} onClick={()=>setChosen(old=>Array.from(new Set([...old,...g.codes])))}>{g.name}</Button>)}<Input placeholder="常用机构组名称" value={groupName} onChange={e=>setGroupName(e.target.value)}/><Button disabled={!groupName||!chosen.length} onClick={()=>{setGroupsSaved(old=>[...old.filter(g=>g.name!==groupName),{name:groupName,codes:chosen}]);setGroupName('');message.success('已保存常用机构组')}}>保存为常用机构组</Button></>} ]}/></div><div className="care-dialog-panel"><div className="care-spread"><h3>已选机构 {chosen.length} 家</h3><Button type="link" onClick={()=>setChosen([])}>全部清空</Button></div><Input.Search placeholder="搜索已选机构" value={selectedSearch} onChange={e=>setSelectedSearch(e.target.value)}/><Table className="care-table" size="small" rowKey="code" dataSource={roster.filter(i=>chosen.includes(i.code)&&(i.name+i.code).includes(selectedSearch))} pagination={{pageSize:6,simple:true,showSizeChanger:false}} columns={[{title:'机构代码',dataIndex:'code'},{title:'机构名称',dataIndex:'name'},{title:'操作',render:(_,i)=><Button type="link" onClick={()=>setChosen(old=>old.filter(c=>c!==i.code))}>移除</Button>}]}/></div></div></Modal>
+ <Modal centered className="care-modal" title="选择护理机构" open={selection} width={1000} onCancel={()=>setSelection(false)} onOk={()=>{updateDraft({codes:chosen});setSelection(false)}} okText="确认选择" cancelText="取消"><div className="care-two"><div className="care-dialog-panel"><Tabs items={[{key:'search',label:'搜索勾选',children:<><Input.Search placeholder="机构代码或名称" value={search} onChange={e=>setSearch(e.target.value)}/>
+  <div className="care-selection">
+   <Checkbox className="care-select-all" disabled={!searchResults.length}
+    checked={searchResults.length>0&&selectedResultCount===searchResults.length}
+    indeterminate={selectedResultCount>0&&selectedResultCount<searchResults.length}
+    onChange={e=>toggleSearchResults(e.target.checked)}>
+    全选{search?'搜索结果':''}（{searchResults.length} 家）
+   </Checkbox>
+   {searchResults.map(x=><Checkbox key={x.code} checked={chosenCodes.has(x.code)}
+    onChange={e=>setChosen(old=>e.target.checked?[...old,x.code]:old.filter(c=>c!==x.code))}>{x.code}　{x.name}</Checkbox>)}
+  </div>
+ </>},{key:'paste',label:'批量粘贴',children:<><Input.TextArea rows={7} value={paste} onChange={e=>setPaste(e.target.value)} placeholder="粘贴机构代码或机构全称，每行一家"/><p>输入行数：{paste.split(/\n/).filter(x=>x.trim()).length}</p><Space><Button type="primary" onClick={()=>{const list=paste.split(/\n/).map(x=>x.trim()).filter(Boolean);const uniqueInput=Array.from(new Set(list));const resolved=uniqueInput.map(x=>{const code=roster.find(i=>i.code===x);return code?[code]:roster.filter(i=>i.name===x)});const found=resolved.filter(x=>x.length===1).map(x=>x[0].code);const unique=Array.from(new Set(found));const ambiguous=resolved.filter(x=>x.length>1);setSameNameChoices(ambiguous);setChosen(old=>Array.from(new Set([...old,...unique])));setMatches('已匹配 '+unique.length+'，重复 '+(list.length-uniqueInput.length+found.length-unique.length)+'，同名待选 '+ambiguous.length+'，未匹配 '+resolved.filter(x=>!x.length).length);}}>重新匹配</Button><Button onClick={()=>{setPaste('');setMatches('');setSameNameChoices([])}}>清空输入</Button></Space><p>{matches}</p>{sameNameChoices.map((items,i)=><div key={i}><span>同名待选：</span>{items.map(x=><Checkbox key={x.code} checked={chosen.includes(x.code)} onChange={e=>setChosen(old=>e.target.checked?Array.from(new Set([...old,x.code])):old.filter(c=>c!==x.code))}>{x.code} {x.name}</Checkbox>)}</div>)}</>},{key:'group',label:'常用机构组',children:
+  <InstitutionGroups key={String(sample)} sample={sample} roster={roster} chosen={chosen}
+   onUse={codes=>setChosen(old=>Array.from(new Set([...old,...codes])))}/>
+ } ]}/></div><div className="care-dialog-panel"><div className="care-spread"><h3>已选机构 {chosen.length} 家</h3><Button type="link" onClick={()=>setChosen([])}>全部清空</Button></div><Input.Search placeholder="搜索已选机构" value={selectedSearch} onChange={e=>setSelectedSearch(e.target.value)}/><Table className="care-table" size="small" rowKey="code" dataSource={roster.filter(i=>chosen.includes(i.code)&&(i.name+i.code).includes(selectedSearch))} pagination={{pageSize:6,simple:true,showSizeChanger:false}} columns={[{title:'机构代码',dataIndex:'code'},{title:'机构名称',dataIndex:'name'},{title:'操作',render:(_,i)=><Button type="link" onClick={()=>setChosen(old=>old.filter(c=>c!==i.code))}>移除</Button>}]}/></div></div></Modal>
  <Modal centered className="care-modal care-mail-modal" open={!!current} width={1254} onCancel={closePreview}
   title={batchConfirm ? '邮件预览与发送前确认' : snapshot ? '邮件快照' : '预览邮件'}
   footer={<div className="care-footer care-mail-footer"><span>{batchConfirm?'本批次 '+preview.length+' 封独立邮件，每封1份附件，合计 '+preview.reduce((s,m)=>s+m.records.length,0)+' 条疑点':''}</span><Space><Button onClick={()=>setPreview([])}>返回修改</Button>{batchConfirm&&<Button type="primary" onClick={send}>确认发送</Button>}</Space></div>}>

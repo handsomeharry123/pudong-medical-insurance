@@ -1,3 +1,4 @@
+import {careAgencies} from './institutions';
 import {institutions as registry} from '../home/regulator/data';
 import requirements from './requirements.json';
 export const CARE = '/app/modules/care';
@@ -28,10 +29,7 @@ export const rules = requirements.rules.map(([example,condition])=>{
  const [id,description]=example.split('  ');
  return {id,name:ruleNames[id],example,description,condition};
 });
-// Keep the 50-institution warning sample, using the analysis registry for identity.
-export const institutions = ['护理院','养老内设']
- .flatMap(category=>registry.filter(inst=>inst.category===category))
- .slice(0,50).map(({code,name},i)=>({
+export const institutions = careAgencies.map(({code,name},i)=>({
  code,name,
  email:'hl'+String(i+1).padStart(3,'0')+'@example.org',
  contact:'待提供'
@@ -170,10 +168,7 @@ for(const example of additionalExamples){
   exampleReference:'排除规则 '+exclusion.id+' '+exclusion.name,
   summary:example.summary||exclusion.description,missing:example.missing,comparison:example.comparison});
 }
-export const warningInstitutions=institutions.map((inst,index)=>{
- const number=String(index+1).padStart(3,'0');
- return {...inst,name:'浦东护理机构'+number,email:'hl'+number+'@example.org',contact:'王*'};
-});
+export const warningInstitutions=institutions.map(inst=>({...inst,contact:'王*'}));
 // The first 16 sample institutions are pending, the next 18 have receipts.
 const sampleCounts = [26,10,8,7,6,5,5,4,3,3, ...Array(6).fill(1), ...Array(17).fill(2), 1];
 const samplePeople = [9,4,3,3,3,2,2,2,1,1, ...Array(6).fill(1), ...Array(8).fill(2), ...Array(10).fill(1)];
@@ -201,11 +196,16 @@ export const historicalRecords:RecordItem[]=sampleCounts.flatMap((count,i)=>{
   };
  });
 });
-// Older demo sessions stored three-digit codes and sometimes a separate label.
+// Map previously saved sample selections by their position in the former roster.
+const legacyCodes = ['护理院','养老内设']
+ .flatMap(category=>registry.filter(inst=>inst.category===category))
+ .slice(0,50).map(inst=>inst.code);
 export function sampleInstitutionCode(code:string){
- return /^\d{3}$/.test(code)?institutions[Number(code)-1]?.code??code:code;
+ const index=/^\d{3}$/.test(code)?Number(code)-1:legacyCodes.indexOf(code);
+ return institutions[index]?.code??code;
 }
 export function restoreSampleInstitution(record:RecordItem){
  const institution=sampleInstitutionCode(record.institution);
- return institution===record.institution?record:{...record,institution,institutionLabel:undefined};
+ if(institution===record.institution && !record.institutionLabel)return record;
+ return {...record,institution,institutionLabel:institutionName(institution)};
 }

@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { agencyTypes, careAgencies } from '../institutions';
 
 export type Rule = {
   id: number;
@@ -74,7 +75,12 @@ export const quarters = [
   '2026年第一季度',
 ];
 export const latest = quarters.length - 1;
-export const types = ['养老机构', '居家护理机构', '未分类'];
+const quarterStartDate = (q: number) => dayjs('2025-01-01').add(q * 3, 'month');
+export const periods = quarters.map((_, q) => ({
+  start: quarterStartDate(q).format('YYYY-MM-DD'),
+  end: quarterStartDate(q + 1).subtract(1, 'day').format('YYYY-MM-DD'),
+}));
+export const types = agencyTypes;
 export type Worker = { id: string; name: string };
 export type Hit = {
   id: string;
@@ -118,11 +124,11 @@ export function association(hits: Hit[]) {
 // Demo fixtures contain one row per business hit. Related staff and evidence
 // are nested so joining them cannot inflate the institution's hit count.
 const examples = [
-  ['和宁护理服务中心', '026', 24, 136, 57],
-  ['安禾护理服务中心', '018', 21, 112, 48],
-  ['康悦护理院', '032', 18, 95, 42],
-  ['怡家护理服务中心', '041', 16, 79, 38],
-] as const;
+  { headcount: 24, count: 136, clients: 57 },
+  { headcount: 21, count: 112, clients: 48 },
+  { headcount: 18, count: 95, clients: 42 },
+  { headcount: 16, count: 79, clients: 38 },
+];
 // Rule, distinct staff, hits and starting staff index in the reference quarter.
 const firstRules = [
   [5, 15, 30, 0],
@@ -143,12 +149,17 @@ export const clientName = (code: string) => {
 };
 
 function sample(index: number, q: number): Agency {
+  // Rotate the demo agencies with no hits each quarter, keeping the detail examples available.
+  if (index >= examples.length && (index * 7 + q * 3) % 10 < 3) {
+    return { ...careAgencies[index], hits: [] };
+  }
   const example = examples[index];
-  const suffix = example?.[1] ?? pad(index + 100);
-  const headcount = example?.[2] ?? (index === 37 ? 0 : 6 + Number(index < 13));
+  const suffix = pad(index + 1);
+  const headcount = example?.headcount ?? (index === 37 ? 0 : 6 + Number(index < 13));
   const size = index === 0 ? [15, 12, 16, 18, 24][q] : Math.max(0, headcount - (latest - q));
-  const count = example?.[3] ?? 32 + Number(index < 18);
-  const clients = example?.[4] ?? 21 + Number(index < 18);
+  // Some agencies have only a few records, so shorter ranges can exclude them.
+  const count = example?.count ?? (index < 38 ? 32 + Number(index < 18) : 1 + ((index * 13 + q) % 32));
+  const clients = example?.clients ?? 21 + Number(index < 18);
   const staff = Array.from({ length: size }, (_, i) => ({
     id: pad(index + 1) + pad(i + 1),
     name: surnames[i % surnames.length] + '*' + given[(i + index) % given.length],
@@ -173,7 +184,7 @@ function sample(index: number, q: number): Agency {
           Math.min(size, Math.ceil(size / ids.length) + 1),
           Math.floor(count / ids.length) + Number(i < count % ids.length),
         ]);
-  const quarterStart = dayjs('2025-01-01').add(q * 3, 'month');
+  const quarterStart = quarterStartDate(q);
   const hits: Hit[] = [];
   let offset = 0;
   let client = 0;
@@ -202,22 +213,22 @@ function sample(index: number, q: number): Agency {
     }
     offset += involved;
   }
-  return {
-    code: 'HL-310115-' + suffix,
-    name: example ? '浦东新区' + example[0] : '浦东护理机构' + pad(index + 1),
-    type:
-      index === 2 || (index > 3 && index % 3 === 0)
-        ? types[0]
-        : index > 3 && index % 5 === 0
-          ? types[2]
-          : types[1],
-    hits,
-  };
+  return { ...careAgencies[index], hits };
 }
 export const samples = quarters.map((_, q) => {
-  const agencies = Array.from({ length: 38 }, (_, i) => sample(i, q));
-  return { agencies, district: totals(agencies.flatMap((a) => a.hits)) };
+  const agencies = careAgencies.map((_, i) => sample(i, q));
+  return { agencies };
 });
+
+export function rangeSample(start: string, end: string) {
+  const agencies = samples[latest].agencies.map((agency, index) => ({
+    ...agency,
+    hits: samples.flatMap((quarter) =>
+      quarter.agencies[index].hits.filter((hit) => hit.date >= start && hit.date <= end)
+    ),
+  }));
+  return { agencies };
+}
 
 // A known worker may have no hits in another covered quarter.
 export function workerProfile(agency: Agency, id: string) {

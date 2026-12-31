@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { Button, Empty, Input, Select, Table, Tooltip, Typography } from 'antd';
+import dayjs from 'dayjs';
+import { Button, DatePicker, Empty, Input, Select, Table, Tooltip, Typography } from 'antd';
 import { BankOutlined, UserOutlined } from '@ant-design/icons';
 import { Link, useParams } from 'react-router-dom';
 import ProfilePageHeader from '../../analysis/ProfilePageHeader';
 import { CARE } from '../model';
 import {
   Agency,
+  latest,
   missing,
+  periods,
   quarters,
   rules,
   ruleTitle,
@@ -22,13 +25,17 @@ import '../../analysis/profiles.css';
 import './supervision.css';
 
 import { label, useView } from './view';
-function Period({ label = '统计周期' }: { label?: string }) {
+function Period() {
   const { period, update } = useView();
   return (
     <Select
-      aria-label={label}
+      aria-label="统计周期"
+      title={period}
       value={period}
-      options={quarters.map((value) => ({ value })).reverse()}
+      options={[
+        ...(!quarters.includes(period) ? [{ value: period, disabled: true }] : []),
+        ...quarters.map((value) => ({ value })).reverse(),
+      ]}
       onChange={(v) => update({ q: String(quarters.indexOf(v)), page: 1, p: 1 })}
     />
   );
@@ -41,21 +48,26 @@ function Metrics({
   level,
   onClick,
   active,
+  hitCount,
 }: {
   data: ReturnType<typeof totals>;
   level: 'district' | 'agency' | 'person';
+  hitCount?: number;
   onClick?: () => void;
   active?: boolean;
 }) {
-  const { agencies } = useView();
   const items = [
     { name: '疑点护理人员数', value: data.people, unit: '人' },
     { name: '命中规则数', value: data.ids.length, unit: '条' },
     { name: '规则命中合计', value: data.count, unit: '次', tip: '按各规则的业务粒度统计后汇总' },
     { name: '涉及服务对象数', value: data.clients, unit: '人' },
   ];
-  if (level === 'district')
-    items.splice(0, 2, { name: '命中机构数', value: agencies.length, unit: '家' }, items[0]);
+  if (hitCount !== undefined) {
+    const tip = !onClick
+      ? '当前仅显示命中所选规则的机构'
+      : active ? '点击查看全部机构' : '统计周期内至少命中一条规则的机构，点击仅查看命中机构';
+    items.splice(0, 2, { name: '命中机构数', value: hitCount, unit: '家', tip }, items[0]);
+  }
   if (level === 'person') items.shift();
   return (
     <div className="cs-metrics">
@@ -84,8 +96,9 @@ function Metrics({
 }
 
 function Overview() {
-  const { params, update, institution, agencies, district } = useView();
+  const { params, update, institution, agencies, range } = useView();
   const read = () => ({
+    ...range,
     name: params.get('name') || '',
     code: params.get('code') || '',
     type: params.get('type') || '',
@@ -96,51 +109,50 @@ function Overview() {
   const selected = rules.find((r) => r.id === query.rule);
   const sort = params.get('sort') || 'people-descend';
   const [field, direction] = sort.split('-');
-  const rows = agencies
+  const active = params.has('hit');
+  const matches = agencies
     .filter(
       (a) =>
         a.name.includes(query.name) && a.code.includes(query.code) && (!query.type || a.type === query.type)
     )
-    .map((a) => ({
-      ...a,
-      ...totals(selected ? selectHits(a.hits, selected.id) : a.hits),
-      ids: totals(a.hits).ids,
-    }))
-    .filter((a) => a.count)
-    .sort((a, b) => {
-      if (field === 'people' && (!a.people || !b.people)) return b.people - a.people || b.count - a.count;
-      const diff = field === 'people' ? a.people - b.people : a.count - b.count;
-      return (direction === 'ascend' ? diff : -diff) || b.count - a.count;
+    .map((a) => {
+      const hits = selected ? selectHits(a.hits, selected.id) : a.hits;
+      const stats = totals(hits);
+      return { ...a, ...stats, hits, ids: selected ? totals(a.hits).ids : stats.ids };
     });
+  const matched = matches.filter((a) => a.count > 0);
+  const district = totals(matched.flatMap((a) => a.hits));
+  const rows = (active || selected ? matched : matches).sort((a, b) => {
+    if (field === 'people' && (!a.people || !b.people)) return b.people - a.people || b.count - a.count;
+    const diff = field === 'people' ? a.people - b.people : a.count - b.count;
+    return (direction === 'ascend' ? diff : -diff) || b.count - a.count;
+  });
   const sortBy = (key: string) => ({
     key,
     sorter: true,
     sortOrder: field === key ? (direction as 'ascend' | 'descend') : null,
     sortDirections: ['descend', 'ascend', 'descend'] as ('ascend' | 'descend')[],
   });
-  const active = params.has('hit');
-  function reset(hit = 0) {
-    setForm({ name: '', code: '', type: '', rule: 0 });
-    update({ name: '', code: '', type: '', rule: 0, sort: '', page: 1, hit });
+  function reset() {
+    const defaults = { ...periods[latest], name: '', code: '', type: '', rule: 0 };
+    setForm(defaults);
+    update({ ...defaults, q: '', sort: '', page: 1, hit: 0 });
   }
   return (
     <>
-      <ProfilePageHeader
-        title={label}
-        parents={[{ title: '长护险监管', to: CARE }]}
-        meta={
-          <>
-            <span>统计周期</span>
-            <Period label="统计周期" />
-          </>
-        }
+      <ProfilePageHeader title={label} parents={[{ title: '长护险监管', to: CARE }]} />
+      <Metrics
+        level="district"
+        data={district}
+        hitCount={matched.length}
+        active={active}
+        onClick={selected ? undefined : () => update({ hit: active ? 0 : 1, page: 1 })}
       />
-      <Metrics level="district" data={district} active={active} onClick={() => reset(1)} />
       <form
         className="cs-card cs-search"
         onSubmit={(e) => {
           e.preventDefault();
-          update({ ...form, name: form.name.trim(), code: form.code.trim(), page: 1 });
+          update({ ...form, q: '', name: form.name.trim(), code: form.code.trim(), hit: 0, page: 1 });
         }}
       >
         <label>
@@ -183,15 +195,27 @@ function Overview() {
             onChange={(rule) => setForm({ ...form, rule })}
           />
         </label>
-        <Button onClick={() => reset()}>重置</Button>
-        <Button type="primary" htmlType="submit">
-          查询
-        </Button>
+        <div className="cs-period">
+          <label htmlFor="cs-start">统计周期</label>
+          <DatePicker.RangePicker
+            id={{ start: 'cs-start', end: 'cs-end' }}
+            placeholder={['开始日期', '结束日期']}
+            separator="至"
+            allowClear={false}
+            value={[dayjs(form.start), dayjs(form.end)]}
+            onChange={(_, [start, end]) => setForm({ ...form, start, end })}
+          />
+        </div>
+        <div className="cs-search-actions">
+          <Button onClick={reset}>重置</Button>
+          <Button type="primary" htmlType="submit">
+            查询
+          </Button>
+        </div>
       </form>
       <section className="cs-card cs-results">
         <div className="cs-row">
           <h3>共 {rows.length} 家机构</h3>
-          {active && <span>有规则命中</span>}
           {selected && <span>当前按{ruleTitle(selected)}统计</span>}
         </div>
         <Table
@@ -199,7 +223,7 @@ function Overview() {
           rowKey="code"
           dataSource={rows}
           scroll={{ x: 1000 }}
-          locale={{ emptyText: agencies.length ? '暂无符合条件的机构' : '当前季度暂无规则数据' }}
+          locale={{ emptyText: matches.length ? '所选周期暂无符合条件的命中记录' : '暂无符合条件的机构' }}
           pagination={{
             current: Number(params.get('page')) || 1,
             pageSize: Number(params.get('size')) || 10,
@@ -228,7 +252,7 @@ function Overview() {
             { title: '机构代码', width: 155, render: (_, a) => <Copy value={a.code} /> },
             { title: '机构类型', width: 112, dataIndex: 'type' },
             {
-              title: selected ? '当季命中规则数（全规则）' : '当季命中规则数',
+              title: selected ? '命中规则数（全规则）' : '命中规则数',
               align: 'center',
               render: (_, a) => (
                 <Tooltip
@@ -247,7 +271,7 @@ function Overview() {
               width: 150,
               align: 'center',
               ...sortBy('people'),
-              render: (_, a) => (a.people ? a.people + '人' : missing),
+              render: (_, a) => (a.people || !a.count ? a.people + '人' : missing),
             },
             {
               title: selected ? '该规则命中数量' : '规则命中合计',
@@ -355,14 +379,14 @@ function Detail({ agency, worker }: { agency: Agency; worker?: string }) {
 
 export default function CareSupervision() {
   const { code, worker } = useParams();
-  const { agencies, params } = useView();
+  const { agencies, period } = useView();
   const agency = agencies.find((a) => a.code === code);
   return (
     <main className="profiles-page cs-page">
       {!code ? (
         <Overview />
       ) : agency ? (
-        <Detail key={[code, worker, params.get('q')].join('/')} agency={agency} worker={worker} />
+        <Detail key={[code, worker, period].join('/')} agency={agency} worker={worker} />
       ) : (
         <Empty description="暂无符合条件的机构" />
       )}

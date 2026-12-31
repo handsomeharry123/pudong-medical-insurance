@@ -148,7 +148,7 @@ export default function History({ agency }: { agency: Agency }) {
           </Button>
         </div>
       )}
-      <h3>本季度对比</h3>
+      <h3>{quarters[q]}对比</h3>
       <Table
         size="small"
         bordered

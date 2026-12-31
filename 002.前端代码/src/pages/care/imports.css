@@ -1,0 +1,32 @@
+.import-filters {
+ display:grid;
+ grid-template-columns:1.3fr 1fr 1fr minmax(255px,1.5fr) auto;
+ gap:16px;
+ align-items:end;
+}
+.import-filters label { display:grid; gap:8px; min-width:0; color:#52647e; }
+.import-filters label>* { width:100%; min-width:0; }
+.import-filters .ant-picker { height:36px; }
+.import-name { display:flex; align-items:center; gap:6px; }
+.import-name>span:first-child { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.import-name .anticon { color:#059669; margin-right:3px; }
+.import-list .ant-table-tbody>tr>td { padding-block:15px; }
+.care-new-import .ant-steps { max-width:960px; margin:4px auto; }
+.import-selection { margin-top:12px; max-height:140px; overflow:auto; overflow-wrap:anywhere; line-height:26px; }
+.care-new-import .import-drop { position:relative; }
+.care-new-import .import-drop .ant-upload-btn { padding:36px 12px; }
+.care-new-import .import-drop .care-upload-content { padding-bottom:48px; }
+.care-new-import .import-drop .ant-btn { position:absolute; bottom:36px; }
+.care-new-import .import-drop .ant-btn-primary { right:calc(50% + 6px); }
+.care-new-import .import-drop>.ant-btn { left:calc(50% + 6px); min-width:130px; }
+.care-new-import .care-file-results { margin-top:16px; }
+.care-new-import .care-file-results .ant-table-cell { overflow-wrap:anywhere; }
+.import-actions { margin-top:20px; padding-top:16px; border-top:1px solid var(--care-line); }
+@container (max-width: 935px) {
+ .import-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .import-filters .ant-btn { justify-self:start; }
+}
+@container (max-width: 580px) {
+ .import-filters { grid-template-columns:1fr; }
+ .care-new-import .import-drop .ant-btn { min-width:0; padding-inline:9px; }
+}

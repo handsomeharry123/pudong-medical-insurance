@@ -64,7 +64,7 @@ function Projects({ agency }: { agency: Agency }) {
           </div>
         </div>
       ) : (
-        <Empty description={rows.length ? '暂无可展示的人员关联数据' : '本季度暂无疑点项目'} />
+        <Empty description={rows.length ? '暂无可展示的人员关联数据' : '所选周期暂无疑点项目'} />
       )}
       {rows
         .filter((r) => r.unlinked.length)
@@ -152,7 +152,7 @@ function People({ agency, analysis = false }: { agency: Agency; analysis?: boole
   const openRules = () => update({ tab: 'rules', detail: filter });
   const unlinked = filter && !totals(selectHits(agency.hits, filter, part)).people;
   const empty = !people.length
-    ? '本季度暂无可关联的疑点护理人员'
+    ? '所选周期暂无可关联的疑点护理人员'
     : unlinked
       ? missing
       : '暂无符合条件的护理人员，请调整筛选条件';
@@ -204,7 +204,7 @@ function People({ agency, analysis = false }: { agency: Agency; analysis?: boole
           </Button>
         )}
       </div>
-      {filter > 0 && <p>以下为命中该规则的护理人员，指标按当季全部规则统计。</p>}
+      {filter > 0 && <p>以下为命中该规则的护理人员，指标按所选周期全部规则统计。</p>}
       <Table
         size="small"
         dataSource={rows}
@@ -268,8 +268,8 @@ export default function InstitutionTabs({ agency }: { agency: Agency }) {
         <>
           <div className="cs-switch" role="tablist">
             {[
-              ['projects', '当季疑点项目分析'],
-              ['distribution', '当季违规人员分析'],
+              ['projects', '疑点项目分析'],
+              ['distribution', '违规人员分析'],
               ['history', '历史趋势'],
             ].map(([key, title]) => (
               <button
